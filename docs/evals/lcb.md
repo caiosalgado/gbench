@@ -204,7 +204,9 @@ range.
 - A running OpenAI-compatible `/v1` endpoint.
 - **bubblewrap** (`sudo apt-get install bubblewrap`, with unprivileged user namespaces allowed):
   the suite executes model-written code and **hard-errors** (`infra_required`) when isolation is
-  unavailable. `GBENCH_SANDBOX=none` runs it unsandboxed on purpose.
+  unavailable. `GBENCH_SANDBOX=none` runs it unsandboxed on purpose. On macOS the code runs
+  through Seatbelt, which ships with the system (see
+  [toolchains.md](toolchains.md#macos-seatbelt)).
 - **`numpy` and `pandas`** in the Python that runs gbench (the graders pre-load them as
   upstream's evaluator process does, and code-execution checks import both); both come with
   `datasets`.

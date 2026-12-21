@@ -213,6 +213,14 @@ def _no_real_metadata_probe(request, monkeypatch):
         _reset()
 
 
+@pytest.fixture
+def bwrap_argv(monkeypatch):
+    """sandbox.wrap_argv builds the bubblewrap command line here, on every platform (on macOS it
+    builds the Seatbelt one): for the tests that read that command line without running it."""
+    from gbench.runners.eval_suites import sandbox
+    monkeypatch.setattr(sandbox, "_backend", lambda: "bwrap")
+
+
 #: The Gemini API keys (base.gemini_api_keys reads GEMINI_API_KEYS first, then GEMINI_API_KEY).
 _GEMINI_KEY_VARS = ("GEMINI_API_KEYS", "GEMINI_API_KEY")
 

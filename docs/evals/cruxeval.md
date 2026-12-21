@@ -126,7 +126,9 @@ of either pass, answer length, failed requests, a thinking run, an `--eval-limit
 - **bubblewrap** for sandboxed execution (`sudo apt-get install bubblewrap`, with unprivileged
   user namespaces allowed; on Ubuntu 23.10+ run
   `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`). If it is missing or blocked the
-  suite stops with an error; `GBENCH_SANDBOX=none` runs the checks unsandboxed on purpose.
+  suite stops with an error; `GBENCH_SANDBOX=none` runs the checks unsandboxed on purpose. On
+  macOS the checks run through Seatbelt, which ships with the system (see
+  [toolchains.md](toolchains.md#macos-seatbelt)).
 - `numpy` and `pandas` importable by the Python that runs gbench (both are in the base
   install): the shared grader imports them before it forks.
 - The `datasets` package (base install) and network access to the Hugging Face Hub on the

@@ -104,17 +104,22 @@ the network is a harness error, left out of the Win Rate and counted in
 `win_rate_network_blocked_calls`, and the run is then `completed_with_errors` and not
 leaderboard-comparable. Without a working bubblewrap the Win Rate alone is `infra_required` and the
 other NESTFUL metrics run. `multipl_e` executes inside its Docker image instead (see the Docker rows
-above) and does not use `bwrap`. Isolation is mandatory by default: there is no "degrade and run
-unsandboxed" policy. `GBENCH_SANDBOX` selects the policy:
+above) and does not use `bwrap`. On macOS, where bubblewrap does not exist, the same suites run the
+code through Seatbelt, the sandbox that ships with the system (see [macOS: Seatbelt](#macos-seatbelt)
+for what differs); `acebench`'s and `nestful`'s containers of their own still need bubblewrap, so
+there the BinOp evaluator hard-errors and the Win Rate alone is `infra_required`. Isolation is
+mandatory by default: there is no "degrade and run unsandboxed" policy. `GBENCH_SANDBOX` selects the
+policy:
 
-- `required` (default): require `bwrap`; the suite **hard-errors** (infra_required) before it runs
-  if bubblewrap is unavailable or blocked
+- `required` (default): require `bwrap` (on macOS: Seatbelt); the suite **hard-errors**
+  (infra_required) before it runs if it is unavailable or blocked
 - `bwrap`: require it and **fail loudly** (raise) if unavailable, a strict CI gate
+- `seatbelt`: the same strict gate on macOS
 - `none`: run on the host without isolation (explicit opt-out)
 
 Model code never runs unsandboxed unless you set `GBENCH_SANDBOX=none`. On a shared or
-untrusted host keep the default, or use `bwrap` to skip the up-front check and fail at the
-first sandboxed execution instead.
+untrusted host keep the default, or use `bwrap` (`seatbelt` on macOS) to skip the up-front check and
+fail at the first sandboxed execution instead.
 
 ### Enabling bubblewrap
 
@@ -147,6 +152,39 @@ first sandboxed execution instead.
 
 If you cannot (or prefer not to) enable unprivileged user namespaces, run the code-executing
 suites unsandboxed **on a host you trust** with `GBENCH_SANDBOX=none`.
+
+### macOS: Seatbelt
+
+There is nothing to install: gbench wraps each program in `/usr/bin/sandbox-exec` with a profile
+that hides what the bubblewrap jail hides. Nothing is writable but the directories the suite opens
+for the program; the home directory and the temporary directories (`/tmp` and the per-user one
+`$TMPDIR` names) are unreadable but for the paths the jail binds back (the interpreter's
+directories, the Hugging Face hub cache, `GBENCH_SCICODE_TEST_DATA`, the vendored `scicode`
+package); credential files are hidden wherever they are; there is no network; other processes can
+be neither inspected nor signalled; the system services that would act for the program outside the
+sandbox (the keychain, the pasteboard, Launch Services) are out of reach.
+
+Seatbelt filters what a process may do. It cannot mount or create namespaces, so a few things
+differ from the jail:
+
+- the private `/tmp` is a scratch directory of the program's own, named by `TMPDIR` (and `TMP`,
+  `TEMP`) and removed when the program ends; a program that writes to the literal path `/tmp`
+  fails
+- a hidden path is refused (`Operation not permitted`) instead of being absent, and a program
+  started in a hidden working directory is started in its scratch directory instead
+- "no network" includes the loopback interface, where a model server may be listening (the jail
+  has a loopback of its own)
+- IPC and the host name are shared with the host
+- what a program leaves running is killed with its process group; a process that moved itself to
+  another session outlives the run, still sandboxed
+
+Verify that Seatbelt can be applied where gbench runs. This must print `1`:
+```bash
+sandbox-exec -p '(version 1) (allow default) (deny network*)' /usr/bin/python3 -c "print(1)"
+```
+`sandbox_apply: Operation not permitted` means the shell itself runs inside a sandbox (a sandboxed
+terminal, IDE or coding agent): Seatbelt cannot be nested, so the suites hard-error
+(infra_required) there. Run gbench from an unsandboxed shell.
 
 ## Cloud VMs: the metadata server
 

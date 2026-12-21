@@ -7,7 +7,7 @@ MBPP Base evaluates 3-shot raw Python function synthesis over `/v1/completions` 
 
 ## Prerequisites & Usage
 
-Requires `bwrap` (`GBENCH_SANDBOX=required` by default).
+Requires `bwrap`, or macOS, where Seatbelt stands in for it (`GBENCH_SANDBOX=required` by default).
 
 ```bash
 gbench --evals-only --remote-endpoint http://127.0.0.1:8000/v1 \

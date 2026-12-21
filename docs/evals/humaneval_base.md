@@ -7,7 +7,7 @@ HumanEval Base evaluates raw Python function completion over `/v1/completions` w
 
 ## Prerequisites & Usage
 
-Requires `bwrap` (`GBENCH_SANDBOX=required` by default).
+Requires `bwrap`, or macOS, where Seatbelt stands in for it (`GBENCH_SANDBOX=required` by default).
 
 ```bash
 gbench --evals-only --remote-endpoint http://127.0.0.1:8000/v1 \

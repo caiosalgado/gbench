@@ -30,12 +30,13 @@ from gbench.runners.eval_suites.sandbox import run_sandboxed
 @pytest.fixture
 def _require_bwrap(monkeypatch):
     # conftest.py defaults GBENCH_SANDBOX=none; opt these tests into bwrap and
-    # skip only when bubblewrap itself cannot execute on this host.
+    # skip only when bubblewrap itself cannot execute on this host (macOS has
+    # Seatbelt instead, and no single-argument limit to run into).
     monkeypatch.setenv("GBENCH_SANDBOX", "bwrap")
     sandbox.sandbox_available.cache_clear()
     sandbox._probe_bwrap.cache_clear()
     try:
-        if not sandbox._probe_bwrap():
+        if sandbox._backend() != "bwrap" or not sandbox._probe_bwrap():
             pytest.skip("bubblewrap unavailable")
         yield
     finally:

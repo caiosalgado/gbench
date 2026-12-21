@@ -215,7 +215,7 @@ def scoring_fingerprint(root: Optional[Path] = None) -> str:
 # against. tests/test_serving_servers_and_golden_endpoint.py fails when scoring_fingerprint()
 # differs: bump SCORING_VERSION if verdicts can change, then set this to the
 # new value.
-GOLDEN_SCORING_FP = "eae857454c77b128"
+GOLDEN_SCORING_FP = "e9e3b76073d06c85"
 
 # Sampling is pinned so a golden run is reproducible. A case may
 # override any of these through its own top-level "sampling" block, and

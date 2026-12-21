@@ -221,6 +221,8 @@ can skip this):
   `sysctl`, see [toolchains.md](toolchains.md#enabling-bubblewrap)). If bubblewrap is
   unavailable the suite **hard-errors** (`infra_required`) rather than executing code
   unsandboxed. To run without isolation on a trusted host, set `GBENCH_SANDBOX=none`.
+  On macOS each step runs through Seatbelt instead, which ships with the system and hides the
+  same paths (see [toolchains.md](toolchains.md#macos-seatbelt)).
   `--sandboxes` bounds how many problems run at once.
 - **Validation note:** SciCode withholds gold solutions (`ground_truth_code`/
   `general_solution` are empty in the HF dataset), so there is no gold self-check.

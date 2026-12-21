@@ -183,7 +183,9 @@ far better contamination properties.
   download needs the `hf` CLI (`pip install -U huggingface_hub`).
 - **`pyarrow`** to read the shards (installed with `datasets`).
 - **bubblewrap** (`sudo apt-get install bubblewrap`, with unprivileged user namespaces allowed),
-  or `GBENCH_SANDBOX=none` to run model-written code unsandboxed on purpose.
+  or `GBENCH_SANDBOX=none` to run model-written code unsandboxed on purpose. On macOS the code
+  runs through Seatbelt, which ships with the system (see
+  [toolchains.md](toolchains.md#macos-seatbelt)).
 - Network access to the Hugging Face Hub on first run for the `verifiable` and
   `verifiable-prompts` configs (public; no token needed).
 

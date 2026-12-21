@@ -34,19 +34,33 @@ target. run_sandboxed also passes the program an environment without the credent
 (and without any variable whose value carries a credential), in every mode, `none` included;
 with `none` nothing else is isolated, so the files are readable there.
 
-    GBENCH_SANDBOX=required (default) require bwrap. If it is unavailable or blocked,
-                                     code-executing suites SKIP (via sandbox_skip_reason)
-                                     rather than run unsandboxed.
+On macOS, where bubblewrap does not exist, the same calls are wrapped in Seatbelt
+(`/usr/bin/sandbox-exec`) with a profile that hides what the jail above hides
+(_seatbelt_profile): nothing is writable but the scratch directories, the home directories and
+the host's temporary directories are unreadable but for the same paths bound back above,
+credential files are hidden wherever they are, there is no network, other processes can be
+neither inspected nor signalled, and the system services that would act for the program outside
+the sandbox (the keychain, the pasteboard, Launch Services) are out of reach. Seatbelt filters
+what a process may do; it cannot mount or create namespaces. So the private `/tmp` becomes a
+scratch directory of the program's own (TMPDIR, removed afterwards; the rest of `/tmp` is
+denied), a hidden path fails with EPERM instead of not existing, IPC and the host name are shared
+with the host, and what the program leaves running is killed by its process group (_run_group).
+
+    GBENCH_SANDBOX=required (default) require bwrap (Seatbelt on macOS). If it is unavailable
+                                     or blocked, code-executing suites SKIP (via
+                                     sandbox_skip_reason) rather than run unsandboxed.
     GBENCH_SANDBOX=bwrap             require bwrap and FAIL LOUDLY (raise) if it is
                                      unavailable or blocked - a strict gate for CI.
+    GBENCH_SANDBOX=seatbelt          the same strict gate for macOS: require Seatbelt.
     GBENCH_SANDBOX=none              run directly on the host (explicit unsandboxed opt-out)
 
 Isolation is mandatory by default: executing model-written code without a sandbox is a
 security risk, so there is no "degrade and run unsandboxed" policy - the only way to run
 without isolation is to ask for it explicitly with `none`. Every mode self-probes once (a
 bwrap that is installed but blocked - no user namespaces, a restrictive container - is
-treated as unavailable) rather than assuming, so a broken sandbox surfaces as a clean skip
-(or, under `bwrap`, a loud failure), not as a model that "cannot write code".
+treated as unavailable, and so is a Seatbelt that cannot be applied because gbench itself
+runs inside a sandbox) rather than assuming, so a broken sandbox surfaces as a clean skip
+(or, under `bwrap` / `seatbelt`, a loud failure), not as a model that "cannot write code".
 """
 
 from __future__ import annotations
@@ -54,8 +68,10 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -71,10 +87,21 @@ _probe_cache: Optional[bool] = None
 _probe_timed_out = False
 _available_cache: Optional[bool] = None
 
+#: macOS's sandbox launcher. Part of the system, so named by its path, never found on PATH.
+_SEATBELT = "/usr/bin/sandbox-exec"
+
+#: The modes that name a backend and fail loudly when it does not work (a strict gate for CI).
+_STRICT_MODES = ("bwrap", "seatbelt")
+
 
 def sandbox_mode() -> str:
     mode = (os.environ.get("GBENCH_SANDBOX") or "required").strip().lower()
-    return mode if mode in ("required", "bwrap", "none") else "required"
+    return mode if mode in ("required", "none") + _STRICT_MODES else "required"
+
+
+def _backend() -> str:
+    """The isolation this platform offers: "seatbelt" on macOS, "bwrap" everywhere else."""
+    return "seatbelt" if sys.platform == "darwin" else "bwrap"
 
 
 def _clear_probe_cache() -> None:
@@ -91,7 +118,7 @@ def _clear_available_cache() -> None:
 
 
 def _probe_bwrap() -> bool:
-    """Does bwrap actually run here?
+    """Does bwrap (on macOS: Seatbelt) actually run here?
 
     Serialized and cached across samples; transient ``TimeoutExpired`` errors
     under heavy host load are NOT cached as ``False`` so later callers retry.
@@ -101,23 +128,27 @@ def _probe_bwrap() -> bool:
         if _probe_cache is not None:
             return _probe_cache
         _probe_timed_out = False
-        if not shutil.which("bwrap"):
+        seatbelt = _backend() == "seatbelt"
+        if not (os.path.isfile(_SEATBELT) if seatbelt else shutil.which("bwrap")):
             _probe_cache = False
             return False
         try:
+            # Under Seatbelt a working directory inside a hidden home cannot even be named
+            # (getcwd fails), so the probe runs from the root, as _run_seatbelt moves a program.
             proc = subprocess.run(
                 wrap_argv([sys.executable, "-c", "print(1)"], force=True),
-                capture_output=True, text=True, timeout=_PROBE_TIMEOUT)
+                capture_output=True, text=True, timeout=_PROBE_TIMEOUT,
+                cwd=os.sep if seatbelt else None)
             ok = proc.returncode == 0 and proc.stdout.strip() == "1"
         except subprocess.TimeoutExpired as e:
             logger.warning(
-                "bwrap probe timed out after %ss (not caching failure): %s",
-                _PROBE_TIMEOUT, e,
+                "%s probe timed out after %ss (not caching failure): %s",
+                _backend(), _PROBE_TIMEOUT, e,
             )
             _probe_timed_out = True
             return False
         except Exception as e:  # pragma: no cover - environment dependent
-            logger.debug("bwrap probe failed: %s", e)
+            logger.debug("%s probe failed: %s", _backend(), e)
             ok = False
         _probe_cache = ok
         return ok
@@ -127,7 +158,8 @@ _probe_bwrap.cache_clear = _clear_probe_cache  # type: ignore[attr-defined]
 
 
 def sandbox_available() -> bool:
-    """True when execution will actually be isolated (bubblewrap works here).
+    """True when execution will actually be isolated (bubblewrap works here; on macOS,
+    Seatbelt does).
 
     Under the default `required` mode a False return means code-executing suites must
     SKIP (see `sandbox_skip_reason`) rather than run unsandboxed - so this stays silent
@@ -146,9 +178,25 @@ def sandbox_available() -> bool:
             _available_cache = False
             return False
         _probe_timed_out = False
+        if mode in _STRICT_MODES and mode != _backend():
+            raise RuntimeError(
+                f"GBENCH_SANDBOX={mode} was requested but it does not exist "
+                f"on this platform, whose sandbox is `{_backend()}`. Set "
+                f"GBENCH_SANDBOX={_backend()} (or required, the default), "
+                "or GBENCH_SANDBOX=none to run unsandboxed."
+            )
         if _probe_bwrap():
             _available_cache = True
             return True
+        if mode == "seatbelt":
+            raise RuntimeError(
+                "GBENCH_SANDBOX=seatbelt was requested but Seatbelt "
+                f"(`{_SEATBELT}`) is unavailable or blocked here: it cannot "
+                "be applied from inside another sandbox. Run gbench outside "
+                "that sandbox, set GBENCH_SANDBOX=none to run unsandboxed, or "
+                "GBENCH_SANDBOX=required to skip code-executing suites "
+                "instead of failing."
+            )
         if mode == "bwrap":
             raise RuntimeError(
                 "GBENCH_SANDBOX=bwrap was requested but bubblewrap is "
@@ -174,25 +222,35 @@ def sandbox_skip_reason() -> Optional[str]:
     """Reason a code-executing suite must SKIP, or None if it may proceed.
 
     Default (`required`): model-written code must not run without isolation, so if
-    bubblewrap is unavailable or blocked, return a message to skip with. `none` (explicit
-    unsandboxed opt-out) and `bwrap` (fails loudly at the exec call instead of skipping)
-    return None, so the suite proceeds.
+    bubblewrap (on macOS: Seatbelt) is unavailable or blocked, return a message to skip with.
+    `none` (explicit unsandboxed opt-out) and `bwrap` / `seatbelt` (fail loudly at the exec
+    call instead of skipping) return None, so the suite proceeds.
     """
     mode = sandbox_mode()
-    if mode in ("none", "bwrap"):
+    if mode == "none" or mode in _STRICT_MODES:
         return None
     with _probe_lock:
         if _probe_bwrap():
             return None
         timed_out = _probe_timed_out
+    name = "Seatbelt" if _backend() == "seatbelt" else "bubblewrap"
     if timed_out:
         return (
             "this suite executes model-written code and gbench requires "
-            "bubblewrap isolation (GBENCH_SANDBOX=required, the default). "
-            f"The bubblewrap self-probe timed out after {_PROBE_TIMEOUT}s "
+            f"{name} isolation (GBENCH_SANDBOX=required, the default). "
+            f"The {name} self-probe timed out after {_PROBE_TIMEOUT}s "
             "(likely transient host load; the failure was not cached). "
             "Retry the run or check host load."
         )
+    if _backend() == "seatbelt":
+        # sandbox-exec ships with macOS, so a failed probe is almost always a nested sandbox:
+        # the kernel refuses to apply a profile to a process that already runs under one.
+        return ("this suite executes model-written code and gbench requires Seatbelt "
+                f"isolation on macOS (GBENCH_SANDBOX=required, the default), but `{_SEATBELT}` "
+                "did not run here. Seatbelt cannot be applied from inside another sandbox (a "
+                "sandboxed terminal, IDE or agent): run gbench outside it. Or set "
+                "GBENCH_SANDBOX=none to run UNSANDBOXED (model code executes directly on this "
+                "host)")
     if shutil.which("bwrap"):
         # Installed but the probe failed - almost always blocked unprivileged user
         # namespaces (Ubuntu 23.10+/24.04 ships apparmor_restrict_unprivileged_userns=1).
@@ -212,7 +270,8 @@ def sandbox_skip_reason() -> Optional[str]:
 
 def wrap_argv(argv: Sequence[str], writable: Sequence[str] = (), network: bool = False,
               force: bool = False, readable: Sequence[str] = ()) -> List[str]:
-    """Prefix `argv` with a bubblewrap jail, or return it unchanged when disabled.
+    """Prefix `argv` with a bubblewrap jail (on macOS: with `sandbox-exec` and the profile of
+    _seatbelt_profile), or return it unchanged when disabled.
 
     `writable` lists directories the command legitimately needs to write (a compiler's
     scratch dir, the temp file holding the program); `readable` lists files or directories
@@ -220,14 +279,24 @@ def wrap_argv(argv: Sequence[str], writable: Sequence[str] = (), network: bool =
     directory is empty but for what _home_binds binds back, and credential files are hidden.
     """
     if not force and not sandbox_available():
-        if sandbox_mode() in ("required", "bwrap"):
+        if sandbox_mode() != "none":
             # Defense in depth: a code-executing suite reached here without gating on
             # sandbox_skip_reason(). Fail loudly rather than silently run unsandboxed.
+            if _backend() == "seatbelt":
+                raise RuntimeError(
+                    "Refusing to execute model-written code unsandboxed: Seatbelt is required "
+                    "(GBENCH_SANDBOX=required, the default) but is unavailable or blocked. Run "
+                    "gbench outside any other sandbox, or set GBENCH_SANDBOX=none to run "
+                    "unsandboxed on purpose.")
             raise RuntimeError(
                 "Refusing to execute model-written code unsandboxed: bubblewrap is required "
                 "(GBENCH_SANDBOX=required, the default) but is unavailable or blocked. Install "
                 "`bubblewrap`, or set GBENCH_SANDBOX=none to run unsandboxed on purpose.")
         return list(argv)
+
+    if _backend() == "seatbelt":
+        profile = _seatbelt_profile(writable=writable, network=network, readable=readable)
+        return [_SEATBELT, "-p", profile] + list(argv)
 
     # /run (and /var/run when it is not a link to it) holds the Docker daemon's socket; the
     # /proc mounted after --unshare-pid shows the sandbox's own PID namespace, not the host's
@@ -428,6 +497,231 @@ def _home_binds(homes: Sequence[str], readable: Sequence[str] = ()) -> List[Tupl
     return sorted(out, key=lambda p: (p[1].count(os.sep), p[1]))
 
 
+# --------------------------------------------------------------------------- #
+# macOS: Seatbelt
+# --------------------------------------------------------------------------- #
+#: Device nodes a sandboxed program may write (the jail's `--dev /dev` offers the same ones).
+_SEATBELT_DEVICES = ("/dev/null", "/dev/zero", "/dev/tty", "/dev/dtracehelper")
+
+#: The only Mach services a sandboxed program may look up: the user database (getpwuid),
+#: notifications and logging. The others act for their caller from outside the sandbox: Launch
+#: Services starts an application unsandboxed, securityd answers for the keychain, and so on.
+_SEATBELT_SERVICES = ("com.apple.system.opendirectoryd.libinfo",
+                      "com.apple.system.opendirectoryd.membership",
+                      "com.apple.system.notification_center", "com.apple.system.logger",
+                      "com.apple.logd")
+
+
+def _seatbelt_path(path: str) -> str:
+    """`path` as Seatbelt matches it: the kernel's own spelling of the real path (F_GETPATH).
+    On a case-insensitive volume os.path.realpath keeps the letter case it was given, and a
+    rule written with another case than the volume's would silently match nothing."""
+    real = os.path.realpath(os.path.expanduser(path))
+    try:
+        import fcntl
+        getpath = getattr(fcntl, "F_GETPATH", None)
+        if getpath is None:     # not macOS
+            return real
+        # O_EVTONLY: a descriptor good for F_GETPATH only, so nothing is opened for reading
+        fd = os.open(real, getattr(os, "O_EVTONLY", os.O_RDONLY))
+        try:
+            raw = fcntl.fcntl(fd, getpath, b"\0" * 1024)
+        finally:
+            os.close(fd)
+        return os.fsdecode(raw.split(b"\0", 1)[0]) or real
+    except (ImportError, OSError):
+        return real
+
+
+def _seatbelt_quote(path: str) -> str:
+    """`path` as a string literal of the profile language."""
+    return '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _seatbelt_hidden_roots() -> List[str]:
+    """The directories the profile makes unreadable, as real paths: the home directories
+    (masked_homes) and what the jail empties (_EMPTIED), with the temporary directory macOS
+    uses instead of /tmp (the per-user one, and $TMPDIR when it names another)."""
+    roots = masked_homes()
+    candidates = list(_EMPTIED) + [tempfile.gettempdir()]
+    try:
+        candidates.append(os.confstr("CS_DARWIN_USER_TEMP_DIR") or "")
+    except (ValueError, OSError):   # not macOS
+        pass
+    for cand in candidates:
+        if not cand or not os.path.isdir(cand):
+            continue
+        real = os.path.realpath(cand)
+        if real != os.sep and real not in roots:
+            roots.append(real)
+    return roots
+
+
+def _seatbelt_layout(writable: Sequence[str] = (), readable: Sequence[str] = ()
+                     ) -> Tuple[List[str], List[str], List[str]]:
+    """(hidden, shown, written), all real paths: what the profile makes unreadable, what it
+    shows again read-only (what _home_rebinds binds back into the homes with the caller's
+    `readable` paths, and into the other hidden directories without them, as wrap_argv does
+    for /tmp) and the existing `writable` directories."""
+    hidden = _seatbelt_hidden_roots()
+    homes = masked_homes()
+    shown = _home_rebinds(homes, readable)
+    for path in _home_rebinds([h for h in hidden if h not in homes], ()):
+        if path not in shown:
+            shown.append(path)
+    written = [os.path.realpath(p) for p in writable if p and os.path.isdir(p)]
+    return hidden, shown, written
+
+
+def _seatbelt_links(hidden: Sequence[str], shown: Sequence[str],
+                    readable: Sequence[str] = ()) -> List[str]:
+    """Symlinks inside a hidden directory that lie on the way to a wanted path (for example
+    ~/.cache/huggingface linking to another disk, or an interpreter reached as
+    ~/venv/bin/python), each at its real location. Seatbelt matches a path once the kernel has
+    resolved it, so the target needs no second rule (the jail binds it a second time,
+    _home_binds), but the kernel must be allowed to read the link itself on the way."""
+    out: List[str] = []
+    for path in _wanted_paths(readable):
+        if not path:
+            continue
+        cur = os.sep
+        for comp in os.path.abspath(os.path.expanduser(path)).split(os.sep):
+            if not comp:
+                continue
+            nxt = os.path.join(cur, comp)
+            if (os.path.islink(nxt) and nxt not in out and any(_under(nxt, h) for h in hidden)
+                    and not any(_under(nxt, p) for p in shown)):
+                out.append(nxt)
+            cur = os.path.realpath(nxt)
+    return out
+
+
+def _seatbelt_visible(path: str, layout: Tuple[List[str], List[str], List[str]]) -> bool:
+    """Can a sandboxed program read the directory `path` under `layout`?"""
+    hidden, shown, written = layout
+    real = os.path.realpath(path)
+    return (not any(_under(real, h) for h in hidden)
+            or any(_under(real, p) for p in shown + written))
+
+
+def _seatbelt_profile(writable: Sequence[str] = (), network: bool = False,
+                      readable: Sequence[str] = ()) -> str:
+    """The Seatbelt profile that stands in for the bubblewrap jail of wrap_argv.
+
+    A later rule overrides an earlier one, so the profile reads like the jail is built:
+    everything is allowed, then nothing is writable and the hidden directories are unreadable,
+    then the wanted paths are shown again and the `writable` directories opened, and last the
+    credential files are hidden wherever they ended up. Ancestors of a path shown inside a
+    hidden directory keep their metadata readable (the interpreter resolves its own path
+    through them); their contents stay unlistable.
+    """
+    hidden, shown, written = _seatbelt_layout(writable, readable)
+    links = _seatbelt_links(hidden, shown + written, readable)
+
+    def q(path: str) -> str:
+        return _seatbelt_quote(_seatbelt_path(path))
+
+    rules = ["(version 1)", "(allow default)"]
+    if not network:
+        rules.append("(deny network*)")
+    rules.append("(deny file-write*)")
+    rules.append("(allow file-write* %s (regex #\"^/dev/fd/[0-9]+$\"))"
+                 % " ".join("(literal %s)" % _seatbelt_quote(d) for d in _SEATBELT_DEVICES))
+    for root in hidden:
+        rules.append("(deny file-read* (subpath %s))" % q(root))
+    if network:
+        # The Docker daemon's socket lives in /var/run or the home: unreachable, as in the
+        # jail. The resolver's socket stays, or no host name would resolve.
+        rules.append("(deny network-outbound %s)"
+                     % " ".join("(subpath %s)" % q(r) for r in hidden))
+        rules.append('(allow network-outbound (literal "/private/var/run/mDNSResponder"))')
+    ancestors: List[str] = []
+    for path in shown + written + links:
+        cur = os.path.dirname(path)
+        while cur != os.sep and any(_under(cur, h) for h in hidden):
+            if cur not in ancestors:
+                ancestors.append(cur)
+            cur = os.path.dirname(cur)
+    if ancestors:
+        rules.append("(allow file-read-metadata %s)"
+                     % " ".join("(literal %s)" % q(p) for p in sorted(ancestors)))
+    if links:
+        # written as they are: resolving one would name its target, not the link
+        rules.append("(allow file-read* %s)"
+                     % " ".join("(literal %s)" % _seatbelt_quote(p) for p in links))
+    for path in shown:
+        rules.append("(allow file-read* (subpath %s))" % q(path))
+    for path in written:
+        rules.append("(allow file-read* file-write* (subpath %s))" % q(path))
+        # a Unix socket of its own (multiprocessing.Manager listens on one in TMPDIR)
+        rules.append("(allow network-bind network-inbound (local unix-socket (subpath %s)))"
+                     % q(path))
+        rules.append("(allow network-outbound (remote unix-socket (subpath %s)))" % q(path))
+    for path, is_dir in credential_paths(masked_homes(), shown + written):
+        rules.append("(deny file-read* file-write* (%s %s))"
+                     % ("subpath" if is_dir else "literal", q(path)))
+    # No PID namespace here: other processes exist, but can be neither inspected nor signalled.
+    # sysctl kern.proc* lists them, and kern.procargs2 reads their arguments and environment
+    # (gbench's own holds the credentials credential_free_env removes).
+    rules += ["(deny process-info*)", "(allow process-info* (target same-sandbox))",
+              "(deny signal)", "(allow signal (target same-sandbox))",
+              '(deny sysctl-read (sysctl-name-regex #"^kern[.]proc"))']
+    rules.append("(deny mach-lookup)")
+    rules.append("(allow mach-lookup %s)" % " ".join("(global-name %s)" % _seatbelt_quote(s)
+                                                     for s in _SEATBELT_SERVICES))
+    rules += ["(deny job-creation)", "(deny appleevent-send)"]
+    return "\n".join(rules)
+
+
+def _run_seatbelt(argv: Sequence[str], writable: Sequence[str], network: bool,
+                  readable: Sequence[str], kwargs: Dict[str, Any]
+                  ) -> "subprocess.CompletedProcess":
+    """run_sandboxed on macOS. Seatbelt cannot mount, so the jail's private /tmp is a scratch
+    directory of the program's own: its TMPDIR, writable, removed when the program ends. A
+    working directory the profile hides is replaced by that directory, as bubblewrap falls
+    back to the emptied home when the working directory does not exist in the jail. It is made
+    in /tmp: the per-user temporary directory's name is so long that a Unix socket below it
+    would pass the 104 bytes a socket's path may have."""
+    with tempfile.TemporaryDirectory(prefix="gbench_sandbox_", dir="/tmp",
+                                     ignore_cleanup_errors=True) as scratch:
+        scratch = os.path.realpath(scratch)
+        kwargs["env"] = {**kwargs["env"], "TMPDIR": scratch, "TMP": scratch, "TEMP": scratch}
+        opened = list(writable) + [scratch]
+        try:
+            cwd = os.fspath(kwargs.get("cwd") or os.getcwd())
+        except OSError:
+            cwd = ""
+        if not cwd or not _seatbelt_visible(cwd, _seatbelt_layout(opened, readable)):
+            kwargs["cwd"] = scratch
+        return _run_group(wrap_argv(argv, writable=opened, network=network,
+                                    readable=readable), **kwargs)
+
+
+def _run_group(argv: Sequence[str], input: Any = None, capture_output: bool = False,
+               timeout: Optional[float] = None, check: bool = False, **kwargs: Any
+               ) -> "subprocess.CompletedProcess":
+    """`subprocess.run` in a session of the program's own (the jail's --new-session), whose
+    process group is killed when the program ends or runs out of time: without a PID namespace,
+    nothing else ends the processes it started. One that moved to another session outlives it,
+    still sandboxed."""
+    if input is not None:
+        kwargs["stdin"] = subprocess.PIPE
+    if capture_output:
+        kwargs["stdout"] = kwargs["stderr"] = subprocess.PIPE
+    with subprocess.Popen(argv, start_new_session=True, **kwargs) as proc:
+        try:
+            out, err = proc.communicate(input, timeout=timeout)
+        finally:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):   # nothing is left of the group
+                pass
+    result = subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
+    if check:
+        result.check_returncode()
+    return result
+
+
 def credential_paths(homes: Sequence[str] = (), shown: Sequence[str] = ()
                      ) -> List[Tuple[str, bool]]:
     """Credential files and directories the jail hides, as (real path, is a directory): the
@@ -487,9 +781,12 @@ def credential_free_env(env: Optional[Dict[str, str]] = None) -> Dict[str, str]:
 
 def run_sandboxed(argv: Sequence[str], writable: Sequence[str] = (), network: bool = False,
                   readable: Sequence[str] = (), **kwargs: Any) -> "subprocess.CompletedProcess":
-    """`subprocess.run` for model-written code, isolated when bubblewrap is available (the
-    jail of wrap_argv: the home emptied, credential files hidden). The program gets `kwargs["env"]`
-    (default: this process's environment) without its credentials (credential_free_env)."""
+    """`subprocess.run` for model-written code, isolated when bubblewrap (on macOS: Seatbelt)
+    is available (the jail of wrap_argv: the home emptied, credential files hidden). The program
+    gets `kwargs["env"]` (default: this process's environment) without its credentials
+    (credential_free_env)."""
     kwargs["env"] = credential_free_env(kwargs.get("env"))
+    if _backend() == "seatbelt" and sandbox_available():
+        return _run_seatbelt(argv, writable, network, readable, kwargs)
     return subprocess.run(wrap_argv(argv, writable=writable, network=network,
                                     readable=readable), **kwargs)

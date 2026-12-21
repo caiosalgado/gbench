@@ -179,7 +179,7 @@ def test_the_cli_sweep_runs_however_the_run_ends():
 # --------------------------------------------------------------------------- #
 # code sandbox
 # --------------------------------------------------------------------------- #
-def test_the_code_sandbox_isolates_processes_and_hides_the_docker_socket():
+def test_the_code_sandbox_isolates_processes_and_hides_the_docker_socket(bwrap_argv):
     from gbench.runners.eval_suites import sandbox
     argv = sandbox.wrap_argv(["python3", "-c", "pass"], force=True)
     assert argv[:6] == ["bwrap", "--ro-bind", "/", "/", "--tmpfs", "/run"]

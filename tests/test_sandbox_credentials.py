@@ -119,13 +119,14 @@ def host(monkeypatch):
 
 @pytest.fixture
 def jail(monkeypatch):
-    """GBENCH_SANDBOX=required with a fresh probe; skipped only where bubblewrap cannot run."""
+    """GBENCH_SANDBOX=required with a fresh probe; skipped only where bubblewrap (on macOS:
+    Seatbelt) cannot run."""
     monkeypatch.setenv("GBENCH_SANDBOX", "required")
     sandbox.sandbox_available.cache_clear()
     sandbox._probe_bwrap.cache_clear()
     try:
         if not sandbox.sandbox_available():
-            pytest.skip("bubblewrap is unavailable or blocked on this host")
+            pytest.skip("bubblewrap (on macOS: Seatbelt) is unavailable or blocked on this host")
         yield
     finally:
         sandbox.sandbox_available.cache_clear()
@@ -184,7 +185,7 @@ def test_the_credential_files_are_readable_outside_the_sandbox(host):
             assert fh.read() == SECRETS[name]
 
 
-def test_the_jail_empties_the_home_and_hides_credentials_by_their_target(host):
+def test_the_jail_empties_the_home_and_hides_credentials_by_their_target(host, bwrap_argv):
     argv = sandbox.wrap_argv(["python3", "-c", "pass"], force=True)
     pairs = list(zip(argv, argv[1:]))
     triples = list(zip(argv, argv[1:], argv[2:]))
@@ -240,7 +241,7 @@ def test_a_venv_inside_home_is_rebound_read_only(monkeypatch, tmp_path):
 
 
 def test_a_venv_inside_tmp_is_rebound_without_rebinding_tmp_itself(
-    monkeypatch,
+    monkeypatch, bwrap_argv,
 ):
     import tempfile
 

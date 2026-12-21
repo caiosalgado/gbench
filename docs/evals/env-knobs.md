@@ -562,8 +562,10 @@ at its start and records it in its result as `eval_limit_plan`.
   `--max-logprobs 100` (vLLM's default is 20), because mmlu sends hendrycks/test evaluate.py's
   request with logprobs=100; the cap only validates requests. A server passed with
   `--remote-endpoint` needs it for mmlu too.
-- `GBENCH_SANDBOX` (`required` default, `bwrap`, `none`): process isolation for the suites that
-  execute model-written code (codeforces, cruxeval, lcb, scicode): a bubblewrap jail with a
+- `GBENCH_SANDBOX` (`required` default, `bwrap`, `seatbelt`, `none`): process isolation for the
+  suites that execute model-written code (codeforces, cruxeval, lcb, scicode; on macOS through
+  Seatbelt, with `seatbelt` as the strict gate, see
+  [toolchains.md](toolchains.md#macos-seatbelt)): a bubblewrap jail with a
   read-only root, private `/tmp` and `/run` (no Docker socket), no network, new PID, IPC and UTS
   namespaces with a `/proc` of its own, no capabilities, and credential files hidden: the home
   directory (`$HOME`, and the account's home when it differs) is replaced by an empty one into which

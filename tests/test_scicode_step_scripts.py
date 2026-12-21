@@ -135,7 +135,7 @@ def test_the_start_line_is_not_part_of_the_steps_output_and_the_model_cannot_fak
     assert out["stdout_tail"] == "partial\n"
 
 
-def test_the_jail_binds_the_script_directory_over_its_empty_tmp(monkeypatch):
+def test_the_jail_binds_the_script_directory_over_its_empty_tmp(monkeypatch, bwrap_argv):
     """The command line bubblewrap gets, whether or not bubblewrap works here: the script's
     directory is bound after the jail mounts its empty /tmp, so the script is there inside."""
     seen = {}
@@ -218,7 +218,7 @@ def real_jail(monkeypatch, request):
     _clear_sandbox_caches()
     request.addfinalizer(_clear_sandbox_caches)
     if not sandbox.sandbox_available():
-        pytest.skip("bubblewrap is unavailable or blocked here")
+        pytest.skip("bubblewrap (on macOS: Seatbelt) is unavailable or blocked here")
 
 
 def _write_h5(directory):
@@ -287,15 +287,18 @@ def test_in_the_jail_setup_failures_are_harness_errors(real_jail, visible_h5, hi
     out = S._score_step(_RIGHT, "7.1", _TESTS, visible_h5, 120)
     assert out["correct"] is None and "7.1.py" in out["harness_error"]["detail"]
     monkeypatch.setattr(S, "run_sandboxed", real_run)
-    # bubblewrap itself fails to build the jail
+    # bubblewrap itself fails to build the jail (on macOS: sandbox-exec rejects its profile)
     real_wrap = sandbox.wrap_argv
 
     def broken(argv, **kw):
         cmd = real_wrap(argv, **kw)
+        if cmd[0] != "bwrap":
+            return cmd[:2] + ["(version 1) (gbench-no-such-rule)"] + cmd[3:]
         return cmd[:1] + ["--ro-bind", "/gbench_no_such_source", "/mnt"] + cmd[1:]
     monkeypatch.setattr(sandbox, "wrap_argv", broken)
     out = S._score_step(_RIGHT, "7.1", _TESTS, visible_h5, 120)
-    assert out["correct"] is None and "bwrap" in out["harness_error"]["detail"]
+    culprit = "bwrap" if sandbox._backend() == "bwrap" else "gbench-no-such-rule"
+    assert out["correct"] is None and culprit in out["harness_error"]["detail"]
 
 
 def test_in_the_jail_the_vendored_cmp_imports(real_jail):
