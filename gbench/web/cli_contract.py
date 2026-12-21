@@ -50,6 +50,7 @@ from gbench.runners.eval_suites import (
     SANDBOXED_SUITES,
     SUITES,
     resolve_suite_name,
+    suite_requires_image,
     suite_requires_tool_calling,
 )
 from gbench.runners.eval_suites.base import (
@@ -163,6 +164,7 @@ def discover_catalog() -> Dict[str, Any]:
                     "pillar_title": title,
                     "named_only": name in NAMED_ONLY_SUITES,
                     "tool_calling": suite_requires_tool_calling(name),
+                    "requires_image": suite_requires_image(name),
                     "sandboxed": name in SANDBOXED_SUITES,
                     "per_task_network": name in PER_TASK_NETWORK_SUITES,
                     "categories": sorted(categories_map.get(name, set())),

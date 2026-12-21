@@ -662,3 +662,85 @@ def test_build_subprocess_env_activates_venv(tmp_path, monkeypatch):
     assert env["VIRTUAL_ENV"] == str(fake_venv)
     assert "PYTHONHOME" not in env
     assert env["PATH"].split(os.pathsep)[0] == str(fake_bin)
+
+
+def test_catalog_separates_requires_image_from_sandboxed_and_matches_toolchains(
+    monkeypatch,
+):
+    import re
+    from pathlib import Path
+
+    from gbench.runners.eval_suites import (
+        DOCKER_IMAGE_SUITES,
+        SANDBOXED_SUITES,
+        SUITES,
+        suite_requires_image,
+    )
+    from gbench.utils.calibrate import PER_TASK_NETWORK_SUITES
+
+    cat = discover_catalog()
+    by_name = {s["name"]: s for s in cat["suites"]}
+    assert all(isinstance(s["requires_image"], bool) for s in cat["suites"])
+
+    # Issue #59: harness-image suites that are NOT per-task SANDBOXED_SUITES.
+    for name in (
+        "toolbench",
+        "bfcl",
+        "bfcl_live",
+        "bfcl_v4_agentic",
+        "api_bank",
+        "aime",
+        "hmmt",
+        "cyberseceval",
+        "gaia2",
+        "livebench",
+        "mcp_atlas",
+        "mcp_bench",
+        "omnidocbench",
+        "ui_control_osworld",
+    ):
+        assert by_name[name]["requires_image"] is True
+        assert by_name[name]["sandboxed"] is False
+
+    # Non-Docker sandboxed suites (bubblewrap / local SQLite).
+    for name in ("codeforces", "lcb", "scicode", "spider2"):
+        assert by_name[name]["sandboxed"] is True
+        assert by_name[name]["requires_image"] is False
+
+    # All three categories true on Harbor per-task-network suites.
+    assert by_name["terminal_bench"]["requires_image"] is True
+    assert by_name["terminal_bench"]["sandboxed"] is True
+    assert by_name["terminal_bench"]["per_task_network"] is True
+    assert by_name["mmlu"]["requires_image"] is False
+    assert by_name["mmlu"]["sandboxed"] is False
+    assert by_name["mmlu"]["per_task_network"] is False
+    assert PER_TASK_NETWORK_SUITES <= DOCKER_IMAGE_SUITES
+    assert DOCKER_IMAGE_SUITES <= set(SUITES)
+    assert (DOCKER_IMAGE_SUITES - SANDBOXED_SUITES) != set()
+
+    # Keep DOCKER_IMAGE_SUITES in lockstep with docs/evals/toolchains.md.
+    toolchains = (
+        Path(__file__).resolve().parents[2]
+        / "docs"
+        / "evals"
+        / "toolchains.md"
+    ).read_text(encoding="utf-8")
+    m = re.search(r"\| Docker CLI \+ running daemon \| ([^\n]+)", toolchains)
+    assert m is not None
+    doc_suites = set()
+    for tok in re.findall(r"`([a-z0-9_*]+)`", m.group(1)):
+        if "*" in tok:
+            pat = "^" + tok.replace("*", ".*") + "$"
+            doc_suites.update(s for s in SUITES if re.match(pat, s))
+        else:
+            doc_suites.add(tok)
+    assert DOCKER_IMAGE_SUITES == doc_suites
+
+    # Plugin opt-in via requires_image attribute on runner function.
+    def _plugin_runner():
+        return {}
+
+    _plugin_runner.requires_image = True  # type: ignore[attr-defined]
+    monkeypatch.setitem(SUITES, "_test_plugin_img", _plugin_runner)
+    assert suite_requires_image("_test_plugin_img") is True
+    assert suite_requires_image("_test_unknown_suite") is False

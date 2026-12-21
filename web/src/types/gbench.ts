@@ -157,6 +157,7 @@ export interface SuiteCatalogItem {
   pillar_title: string;
   named_only: boolean;
   tool_calling: boolean;
+  requires_image: boolean;
   sandboxed: boolean;
   per_task_network: boolean;
   categories: string[];

@@ -345,6 +345,25 @@ SANDBOXED_SUITES = frozenset({
     "wildclawbench", "codeforces", "lcb", "scicode",
 })
 
+#: Suites that require Docker and a local harness/evaluator image (docs/evals/toolchains.md).
+#: Distinct from SANDBOXED_SUITES: some suites (e.g. toolbench, bfcl, omnidocbench, gaia2,
+#: livebench, api_bank, aime, hmmt, cyberseceval, mcp_atlas, mcp_bench, ui_control_osworld) run
+#: inside a harness/evaluator image without per-task --sandboxes concurrency, while a few
+#: SANDBOXED_SUITES (codeforces, lcb, scicode via bubblewrap; spider2 via local SQLite) need no
+#: Docker image. A plugin declares it with a `requires_image = True` attribute on its runner
+#: function (suite_requires_image).
+DOCKER_IMAGE_SUITES = frozenset({
+    "agents_last_exam", "aider_polyglot", "aime", "api_bank",
+    "bfcl", "bfcl_live", "bfcl_v4_agentic", "bigcodebench", "biomysterybench",
+    "chartography", "complex_constraints", "copilot_bench_swe", "cybergym", "cyberseceval",
+    "deepswe", "gaia2", "hmmt", "livebench", "mcp_atlas", "mcp_bench",
+    "mobilegym", "mobilegym_pp", "multi_swe_bench", "multipl_e", "ojbench", "omnidocbench",
+    "programbench", "putnam_formal", "skillsbench", "swe_atlas_qna",
+    "swe_bench_live", "swe_bench_multilingual", "swe_bench_pro", "swe_lancer",
+    "tau2", "tau3", "terminal_bench", "terminal_bench_4", "terminal_bench_science",
+    "toolbench", "ui_control_osworld", "wildclawbench",
+})
+
 
 def suite_requires_tool_calling(name: str) -> bool:
     """True when suite `name` sends native tools to the served model: TOOL_CALLING_SUITES, or a
@@ -352,6 +371,15 @@ def suite_requires_tool_calling(name: str) -> bool:
     if name in TOOL_CALLING_SUITES:
         return True
     return bool(getattr(SUITES.get(name), "requires_tool_calling", False))
+
+
+def suite_requires_image(name: str) -> bool:
+    """True when suite `name` requires Docker and a local harness/evaluator image:
+    DOCKER_IMAGE_SUITES, or a registered runner (a plugin) with a truthy `requires_image`
+    attribute."""
+    if name in DOCKER_IMAGE_SUITES:
+        return True
+    return bool(getattr(SUITES.get(name), "requires_image", False))
 
 
 _RENAME_WARNED: set = set()
@@ -383,10 +411,12 @@ __all__ = [
     "CUSTOM_PILLARS",
     "RENAMED_SUITES",
     "ROADMAP_SUITES",
+    "DOCKER_IMAGE_SUITES",
     "SANDBOXED_SUITES",
     "TOOL_CALLING_SUITES",
     "discover_and_register_plugins",
     "resolve_suite_name",
+    "suite_requires_image",
     "suite_requires_tool_calling",
     "run_aa_lcr",
     "run_acebench",

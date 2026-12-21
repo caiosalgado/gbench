@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Box,
   ChevronDown,
   ChevronRight,
   Container,
@@ -29,6 +30,7 @@ interface SuitePickerProps {
 type SuiteFilter =
   | 'all'
   | 'tools'
+  | 'image'
   | 'sandboxed'
   | 'network'
   | 'named_only'
@@ -92,6 +94,7 @@ export function SuitePicker({
       catalog.suites
         .filter((s) => {
           if (filter === 'tools' && !s.tool_calling) return false;
+          if (filter === 'image' && !s.requires_image) return false;
           if (filter === 'sandboxed' && !s.sandboxed) return false;
           if (filter === 'network' && !s.per_task_network) return false;
           if (filter === 'named_only' && !s.named_only) return false;
@@ -235,7 +238,8 @@ export function SuitePicker({
           [
             ['all', 'All'],
             ['tools', 'Tool-Calling'],
-            ['sandboxed', 'Sandboxed / Docker'],
+            ['image', 'Docker Image'],
+            ['sandboxed', 'Sandboxed'],
             ['network', 'Per-Task Network'],
             ['named_only', 'Named-Only'],
             ['non_commercial', 'NC'],
@@ -421,13 +425,22 @@ export function SuitePicker({
                               tools
                             </span>
                           )}
+                          {meta?.requires_image && (
+                            <span
+                              className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]"
+                              title="Requires Docker and a local harness/evaluator image (see docs/evals/toolchains.md)"
+                            >
+                              <Container className="w-2.5 h-2.5" />
+                              image
+                            </span>
+                          )}
                           {meta?.sandboxed && (
                             <span
                               className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]"
-                              title="Containerized / sandboxed execution"
+                              title="Per-task sandbox concurrency governed by --sandboxes"
                             >
-                              <Container className="w-2.5 h-2.5" />
-                              Docker
+                              <Box className="w-2.5 h-2.5" />
+                              sandbox
                             </span>
                           )}
                           {meta?.per_task_network && (
