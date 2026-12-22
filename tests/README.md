@@ -58,12 +58,15 @@ own (`FROM python:3.12-slim`), so they need a Docker daemon that can pull
 that base image.
 
 Some tests also run system tools: bubblewrap (`bwrap`, allowed to create
-unprivileged user namespaces) for acebench's isolated evaluation and the
-code sandbox, a Java runtime for pycocoevalcap, and Docker for the
-container suites' guards.
+unprivileged user namespaces) on Linux for acebench's isolated evaluation and the
+code sandbox, built-in Seatbelt (`/usr/bin/sandbox-exec`) on macOS for the code
+sandbox (`GBENCH_SANDBOX=seatbelt`), a Java runtime for pycocoevalcap, and Docker
+for the container suites' guards.
 
-This is exactly what CI does (`.github/workflows/test.yml`, on Python
-3.11 and 3.12), except that CI installs torch's CPU build first so the
+This is exactly what CI does (`.github/workflows/test.yml`, running the full
+suite on `ubuntu-latest` with Python 3.11 and 3.12, plus client-orchestration,
+web, portability, and Seatbelt sandbox tests on `macos-latest` and
+`windows-latest`), except that CI installs torch's CPU build first so the
 install stays small.
 
 No GPU, no model weights and no model server are needed. The Golden Set

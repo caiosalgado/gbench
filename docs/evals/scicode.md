@@ -240,7 +240,7 @@ can skip this):
 | `GBENCH_SCICODE_EVAL_TIMEOUT_S` | per-step execution timeout (default 1800, upstream's) |
 | `GBENCH_SCICODE_HTTP_TIMEOUT_S` | per-request HTTP timeout in seconds (default: gbench's request timeout for a reply the length of the served context window, as base computes it; `UNCAPPED_TIMEOUT_TOKENS` when the window is unknown) |
 | `GBENCH_SCICODE_THREADS` | BLAS/OpenMP threads per scoring subprocess (default 1) |
-| `GBENCH_SANDBOX` | `required` (default, bubblewrap) or `none` |
+| `GBENCH_SANDBOX` | `required` (default: bubblewrap on Linux, Seatbelt on macOS), `bwrap`, `seatbelt`, or `none` |
 
 ## Run
 

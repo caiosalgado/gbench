@@ -10,7 +10,7 @@ gBench is cross-platform and supports both client-only orchestration workstation
 
 | Component | Minimum Specification | Recommended Specification | Supported Operating Systems |
 | :--- | :--- | :--- | :--- |
-| **Client Orchestration Mode** | 2 CPU Cores, 4GB RAM | 4 CPU Cores, 8GB RAM | Linux, macOS (Apple Silicon M1-M4 / Intel), Windows (WSL2 / Native Python) |
+| **Client Orchestration Mode** | 2 CPU Cores, 4GB RAM | 4 CPU Cores, 8GB RAM | Linux, macOS (Apple Silicon / Intel), Windows (WSL2 / Native Python) |
 | **Local GPU Serving Mode** | 1x NVIDIA GPU (16GB VRAM) | 8x NVIDIA H100/L4 GPUs | Linux OS (Ubuntu 22.04+, Debian 12+, RHEL 9+) |
 | **Python Environment** | Python 3.11 | Python 3.12 (tau2-bench and Harbor, which need 3.12, run in their own local images; gBench itself needs 3.11 or later) | All supported OS environments |
 | **CUDA Driver** | CUDA 12.1 | CUDA 12.4+ / Driver 535+ | Linux GPU hosts |
@@ -72,7 +72,8 @@ python -m nltk.downloader punkt punkt_tab
 >   `numpy==1.26.4` and `filelock==3.20.0`, so install the test extras in a test environment,
 >   not in the one that serves your models (tests/README.md). The unit tests also import
 >   `transformers` (the serving stack's tokenizer library, which gBench does not declare) and
->   need nltk's punkt data; the system tools they exercise are bubblewrap, a Java runtime and
+>   need nltk's punkt data; the system tools they exercise are bubblewrap (on Linux; built-in
+>   Seatbelt on macOS), a Java runtime and
 >   Docker. The `omnidocbench` extra carries the TEDS and formula edit-distance metrics that the
 >   OmniDocBench unit tests exercise; the suite itself scores in its evaluator image and does not
 >   need it.
@@ -113,7 +114,12 @@ python -m nltk.downloader punkt punkt_tab
 > **Note on execution-based evals.** Suites that run code/patches in a sandbox
 > (`bigcodebench`, `multipl_e`, the SWE-bench family, `spider2`, `ojbench`, ...) need
 > the `[evals]` extra plus, in some cases, Docker or extra assets; see each suite's
-> guide under [`docs/evals/`](evals/). The competition-math suites graded by MathArena's
+> guide under [`docs/evals/`](evals/). On macOS, the host-sandboxed Python code-execution
+> suites (`codeforces`, `cruxeval`, `humaneval_base`, `lcb`, `mbpp_base`, `scicode`) run
+> through built-in Seatbelt (`/usr/bin/sandbox-exec`, nothing to install; see
+> [`docs/evals/toolchains.md#macos-seatbelt`](evals/toolchains.md#macos-seatbelt)), while
+> `acebench`'s BinOp evaluator and `nestful`'s Win Rate worker still require Linux `bubblewrap`.
+> The competition-math suites graded by MathArena's
 > own grader (`hmmt`, `aime`) need Docker and the locally built `gbench-matharena:b89f2f0a` image.
 > `terminal_bench` runs Harbor 0.28.0 in the local image `gbench-terminal-bench:harbor-0.28.0`
 > (`docker build -t gbench-terminal-bench:harbor-0.28.0 -f gbench/docker/terminal_bench.Dockerfile gbench/docker`;

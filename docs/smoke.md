@@ -71,7 +71,8 @@ Per suite:
   server-credential checks (mcp_atlas, mcp_bench), the MathArena image check
   (aime, hmmt), the checkout and image checks of aider_polyglot, livebench, omnidocbench,
   gorilla_apibench, api_bank, cyberseceval, nestful and ruler, the isolated `check_binop_evaluator`
-  bubblewrap check (acebench), the bubblewrap sandbox (codeforces,
+  bubblewrap check (acebench), the code-execution sandbox — bubblewrap on Linux,
+  Seatbelt on macOS — (codeforces,
   cruxeval, humaneval_base, mbpp_base, scicode; lcb also its grader self-check), the
   SWE harness and agent image checks in the protocol the run will use (copilot_bench_swe,
   swe_bench_multilingual, multi_swe_bench, swe_bench_live per tab, swe_bench_pro V2 or the v1

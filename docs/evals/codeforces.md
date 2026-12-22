@@ -146,7 +146,7 @@ far better contamination properties.
 | `GBENCH_CODEFORCES_TIME_MULTIPLIER` | `3.0` | multiple of the declared `time_limit` |
 | `GBENCH_CODEFORCES_CONFIG` / `_SPLIT` | `verifiable` / `test` | override the subset |
 | `GBENCH_CODEFORCES_TEMPERATURE` | *(run default)* | per-suite sampling override; else 0.0 greedy (no-think) / 1.0 (`--thinking`) |
-| `GBENCH_SANDBOX` | `required` | must isolate: with `required` (default) the suite **hard-errors** if bubblewrap is unavailable/blocked (it runs model-written code); set `none` to run UNSANDBOXED on purpose |
+| `GBENCH_SANDBOX` | `required` | must isolate: with `required` (default) the suite **hard-errors** if bubblewrap (Linux) or Seatbelt (macOS) is unavailable/blocked (it runs model-written code); set `bwrap` or `seatbelt` for a strict gate, or `none` to run UNSANDBOXED on purpose |
 
 ## Reading the result
 
