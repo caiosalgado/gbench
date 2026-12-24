@@ -421,7 +421,7 @@ def _extract_test_output_code(model_output: str) -> str:
 
 # --- loading ------------------------------------------------------------------------------
 
-def _load_lcb_lite(version_tag: str):
+def _load_lcb_lite(version_tag: str) -> List[Dict[str, Any]]:
     """Rows for a LiveCodeBench release window, read straight from the repo's JSONL shards.
 
     `load_dataset(..., version_tag=...)` went through the repo's loading script, and
@@ -430,8 +430,11 @@ def _load_lcb_lite(version_tag: str):
     mapping is replicated here and the files are fetched directly, from the pinned revision.
     This keeps the one property that matters: being able to name a window past the model's
     training cutoff.
+
+    The shards are read line by line, not with `load_dataset("json")`: a row holds all of a
+    problem's private tests (up to 93 MB), and pyarrow 27's JSON reader refuses rows of about
+    1 MB and more ("This parser can't support a document that big").
     """
-    from datasets import load_dataset
     from huggingface_hub import hf_hub_download
     files = _LCB_RELEASE_FILES.get(version_tag)
     if not files:
@@ -440,7 +443,11 @@ def _load_lcb_lite(version_tag: str):
             f"Known: {sorted(_LCB_RELEASE_FILES)}")
     paths = [hf_hub_download(_LCB_REPO, f, repo_type="dataset", revision=_LCB_REVISION)
              for f in files]
-    return load_dataset("json", data_files=paths, split="train")
+    rows: List[Dict[str, Any]] = []
+    for path in paths:
+        with open(path, encoding="utf-8") as f:
+            rows.extend(json.loads(line) for line in f if line.strip())
+    return rows
 
 
 def _decode_test_cases(raw: Any, field: str, qid: Any) -> List[Dict[str, Any]]:

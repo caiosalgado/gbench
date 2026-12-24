@@ -381,16 +381,35 @@ def test_lcb_extract_code_takes_the_last_block():
     assert L._extract_code("print(2)") == ""                # no fenced block -> empty program
 
 
-def test_lcb_loader_pins_revision_and_reads_func_name(monkeypatch):
+def test_lcb_loader_pins_revision_and_reads_func_name(monkeypatch, tmp_path):
     from gbench.runners.eval_suites import lcb as L
     seen = []
+    (tmp_path / "test6.jsonl").write_text("", encoding="utf-8")
     monkeypatch.setattr("huggingface_hub.hf_hub_download",
-                        lambda repo, f, **kw: seen.append((repo, f, kw)) or f"/nonexistent/{f}")
-    monkeypatch.setattr("datasets.load_dataset", lambda *a, **k: [])
+                        lambda repo, f, **kw: seen.append((repo, f, kw)) or str(tmp_path / f))
     L._load_lcb_lite("v6")
     assert seen == [(L._LCB_REPO, "test6.jsonl", {"repo_type": "dataset", "revision": L._LCB_REVISION})]
     assert L._func_name('{"func_name": "twoSum"}') == "twoSum"
     assert L._func_name("{}") is None and L._func_name({"func_name": "f"}) == "f"
+
+
+def test_lcb_loader_reads_rows_past_pyarrows_json_limit(monkeypatch, tmp_path):
+    """pyarrow 27 refuses JSON rows of about 1 MB and more; LiveCodeBench has rows of 93 MB. The
+    dev extra installs an older pyarrow, so load_dataset is refused here whatever the release."""
+    from gbench.runners.eval_suites import lcb as L
+
+    def refused(*args, **kwargs):
+        raise AssertionError("the shards must not go through pyarrow's JSON reader")
+    monkeypatch.setattr("datasets.load_dataset", refused)
+    files = L._LCB_RELEASE_FILES["release_v2"]
+    assert len(files) > 1
+    want = [{"question_id": f, "question_content": "caf\u00e9\u2028", "private_test_cases": "A" * 2_000_000}
+            for f in files]
+    for row in want:
+        (tmp_path / row["question_id"]).write_text(json.dumps(row, ensure_ascii=False) + "\n",
+                                                   encoding="utf-8")
+    monkeypatch.setattr("huggingface_hub.hf_hub_download", lambda repo, f, **kw: str(tmp_path / f))
+    assert L._load_lcb_lite("release_v2") == want
 
 
 def test_lcb_stdio_grader_is_line_wise_with_decimal_fallback():
