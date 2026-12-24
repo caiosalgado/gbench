@@ -144,7 +144,7 @@ far better contamination properties.
 | `GBENCH_CODEFORCES_GENERATED_TESTS` | *(unset)* | directory holding the `generated_tests/` mirror |
 | `GBENCH_CODEFORCES_MAX_GENERATED_TESTS` | `0` | cap on generated cases per problem (`0` = no cap, run all, the canonical default). The shards carry a plain `test_i` index, not a hardness order, so a cap keeps arbitrary cases and makes the run non-canonical; the cap is recorded as `max_generated_tests` and named in `leaderboard_comparable_reason` |
 | `GBENCH_CODEFORCES_TIME_MULTIPLIER` | `3.0` | multiple of the declared `time_limit` |
-| `GBENCH_CODEFORCES_CONFIG` / `_SPLIT` | `verifiable` / `test` | override the subset |
+| `GBENCH_CODEFORCES_CONFIG` / `_SPLIT` | `verifiable` / `test` | override the subset (one config, one split) |
 | `GBENCH_CODEFORCES_TEMPERATURE` | *(run default)* | per-suite sampling override; else 0.0 greedy (no-think) / 1.0 (`--thinking`) |
 | `GBENCH_SANDBOX` | `required` | must isolate: with `required` (default) the suite **hard-errors** if bubblewrap (Linux) or Seatbelt (macOS) is unavailable/blocked (it runs model-written code); set `bwrap` or `seatbelt` for a strict gate, or `none` to run UNSANDBOXED on purpose |
 

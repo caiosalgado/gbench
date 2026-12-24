@@ -354,7 +354,8 @@ def _chartqa():
     from gbench.runners.eval_suites import chartqa as M
     rows = [{"query": f"q{i}", "label": ["1"], "type": "human" if i % 2 else "augmented",
              "image": {"bytes": _png(), "path": None}} for i in range(13)]
-    return M._load_chartqa_samples, _hf(rows), 13
+    return M._load_chartqa_samples, mock.patch.object(
+        M, "load_hub_parquet", return_value=_FakeDS(rows)), 13
 
 
 LOADERS = {"simpleqa": _simpleqa, "humanitys_last_exam": _hle, "wmdp": _wmdp,

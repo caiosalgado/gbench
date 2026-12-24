@@ -39,6 +39,7 @@ from .audio_common import (
     probe_audio_capability,
 )
 from .base import OfficialSampling, apply_shard, is_scored, run_eval_suite
+from .dataset_utils import load_hub_parquet
 from .limit_plan import base_attempts, eval_limit_plan
 from .sampling import allocate_limit, parse_shard, presharded_for_base, stratified_sample
 
@@ -48,6 +49,7 @@ PILLAR = "Audio & Speech Understanding"
 DOCS_URL = "docs/evals/librispeech_asr.md"
 
 DATASET_ID = "openslr/librispeech_asr"
+DATASET_REVISION = "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1"
 SPLITS = ("clean", "other")
 
 OFFICIAL_SAMPLING = OfficialSampling(
@@ -63,9 +65,10 @@ TRANSCRIBE_PROMPT = (
 
 
 def _load_librispeech_split_rows(cfg_name: str) -> List[Dict[str, Any]]:
-    from datasets import Audio, load_dataset
+    from datasets import Audio
 
-    ds = load_dataset(DATASET_ID, cfg_name, split="test")
+    ds = load_hub_parquet(
+        DATASET_ID, f"{cfg_name}/test/*.parquet", revision=DATASET_REVISION)
     ds = ds.cast_column("audio", Audio(decode=False))
     rows: List[Dict[str, Any]] = []
     for idx, item in enumerate(ds):

@@ -69,8 +69,8 @@ sent losslessly (the original bytes).
 ## Requirements
 - A **vision-language model** endpoint (OpenAI-compatible `/v1/chat/completions` that accepts
   `image_url` data URIs).
-- `datasets` (downloads the pinned revision of the `DocVQA` config from the Hugging Face Hub on
-  first use: its validation and test parquet files, about 2.2 GB).
+- `datasets` (downloads the validation split of the `DocVQA` config at the pinned revision from
+  the Hugging Face Hub on first use, about 1.1 GB).
 - No API keys.
 
 ## Run

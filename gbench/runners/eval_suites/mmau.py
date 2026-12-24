@@ -37,6 +37,7 @@ from .audio_common import (
     probe_audio_capability,
 )
 from .base import OfficialSampling, apply_shard, is_scored, run_eval_suite
+from .dataset_utils import load_hub_parquet
 from .limit_plan import base_attempts, eval_limit_plan
 from .option_letters import extract_letter
 from .sampling import presharded_for_base, stratified_sample
@@ -47,6 +48,7 @@ PILLAR = "Audio & Speech Understanding"
 DOCS_URL = "docs/evals/mmau.md"
 
 DATASET_ID = "lmms-lab/MMAU"
+DATASET_REVISION = "bd09999670e77f5452c23a09435ee437bd0e1406"
 
 OFFICIAL_SAMPLING = OfficialSampling(
     reference="lmms-lab/MMAU (Sakshi et al., 2024)",
@@ -75,9 +77,10 @@ def _parse_choices(raw_choices: Any) -> List[str]:
 def _load_mmau_samples(
     limit: Optional[int] = None,
 ) -> List[Tuple[List[Dict[str, Any]], Any, Dict[str, Any]]]:
-    from datasets import Audio, load_dataset
+    from datasets import Audio
 
-    ds = load_dataset(DATASET_ID, split="test_mini")
+    ds = load_hub_parquet(
+        DATASET_ID, "data/test_mini-*.parquet", revision=DATASET_REVISION)
     ds = ds.cast_column("audio", Audio(decode=False))
     rows: List[Dict[str, Any]] = []
     for idx, item in enumerate(ds):

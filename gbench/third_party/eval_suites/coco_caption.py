@@ -64,7 +64,7 @@ from .base import (apply_shard, finalize_shard_fields, is_scored, run_eval_suite
                    strip_thinking_tags, tally_batch_scores)
 from .sampling import limit_dataset, presharded_for_base
 from .swebench_common import infra_required
-from .dataset_utils import extract_lossless_image_b64
+from .dataset_utils import extract_lossless_image_b64, load_hub_parquet
 from .metrics import record_budget_cutoffs
 from .vqa_common import lmms_eval_sampling
 
@@ -176,7 +176,9 @@ def _load_coco_caption_samples(
     try:
         from datasets import load_dataset, Image
         split = load_dataset(_SPLIT_DATASET, split=_SPLIT, revision=_SPLIT_REVISION)
-        images = load_dataset(_IMAGE_DATASET, split=_IMAGE_SPLIT, revision=_IMAGE_REVISION)
+        images = load_hub_parquet(
+            _IMAGE_DATASET, f"data/{_IMAGE_SPLIT}-*.parquet",
+            revision=_IMAGE_REVISION)
         if hasattr(images, "cast_column"):
             images = images.cast_column("image", Image(decode=False))   # the original JPEG bytes
     except Exception as e:

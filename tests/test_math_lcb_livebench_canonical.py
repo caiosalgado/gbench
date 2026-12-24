@@ -209,11 +209,19 @@ def _cf_row(i, declared=0):
 def test_codeforces_pins_revision_for_problems_and_prompts():
     from gbench.runners.eval_suites import codeforces as CF
     calls = []
-    with mock.patch("datasets.load_dataset", side_effect=_fake_load_dataset(
+    with mock.patch.object(CF, "load_hub_parquet", side_effect=_fake_load_dataset(
             {"open-r1/codeforces": [_cf_row(0)]}, calls)):
         CF._load_codeforces_samples()
-    assert len(calls) == 2
-    assert all(c[2].get("revision") == CF._REVISION for c in calls)
+    assert [c[1] for c in calls] == [("verifiable/test-*.parquet",),
+                                     ("verifiable-prompts/test-*.parquet",)]
+    assert all(c[2] == {"revision": CF._REVISION} for c in calls)
+    # The files of the dataset's `default` config are in `data`.
+    calls = []
+    with mock.patch.object(CF, "_CONFIG", "default"), \
+         mock.patch.object(CF, "load_hub_parquet", side_effect=_fake_load_dataset(
+             {"open-r1/codeforces": [_cf_row(0)]}, calls)):
+        CF._load_codeforces_samples()
+    assert calls[0][1] == ("data/test-*.parquet",)
 
 
 def test_codeforces_incomplete_generated_tests_mirror_hard_errors(monkeypatch):
@@ -221,11 +229,11 @@ def test_codeforces_incomplete_generated_tests_mirror_hard_errors(monkeypatch):
     monkeypatch.setattr(CF, "_load_generated_tests",
                         lambda cid, pid: [{"input": "1", "output": "2"}] * 3)
     ok = [_cf_row(0, declared=3)]
-    with mock.patch("datasets.load_dataset", side_effect=_fake_load_dataset(
+    with mock.patch.object(CF, "load_hub_parquet", side_effect=_fake_load_dataset(
             {"open-r1/codeforces": ok}, [])):
         assert len(CF._load_codeforces_samples()[0][1]["generated_tests"]) == 3
     short = [_cf_row(0, declared=29)]           # shard holds 3 of the 29 declared cases
-    with mock.patch("datasets.load_dataset", side_effect=_fake_load_dataset(
+    with mock.patch.object(CF, "load_hub_parquet", side_effect=_fake_load_dataset(
             {"open-r1/codeforces": short}, [])):
         with pytest.raises(RuntimeError, match="missing cases for 1 problem"):
             CF._load_codeforces_samples()

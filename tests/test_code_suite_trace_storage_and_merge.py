@@ -181,8 +181,7 @@ def _cf_rows():
 
 
 def test_codeforces_loader_stores_tests_and_checker_outside_the_gold(monkeypatch):
-    import datasets
-    monkeypatch.setattr(datasets, "load_dataset", lambda *a, **k: _cf_rows())
+    monkeypatch.setattr(CF, "load_hub_parquet", lambda *a, **k: _cf_rows())
     store = {}
     samples = CF._load_codeforces_samples(tests_store=store)
     golds = [g for _, g, _ in samples]
@@ -201,8 +200,7 @@ def test_codeforces_loader_stores_tests_and_checker_outside_the_gold(monkeypatch
 
 
 def test_codeforces_judges_from_the_store_and_records_coverage_from_counts(monkeypatch):
-    import datasets
-    monkeypatch.setattr(datasets, "load_dataset", lambda *a, **k: _cf_rows())
+    monkeypatch.setattr(CF, "load_hub_parquet", lambda *a, **k: _cf_rows())
     monkeypatch.setattr(CF, "_require_generated_tests_mirror", lambda: None)
     monkeypatch.setattr(CF, "sandbox_mode", lambda: "none", raising=False)
     from gbench.runners.eval_suites import sandbox

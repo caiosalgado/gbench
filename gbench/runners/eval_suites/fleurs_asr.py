@@ -42,6 +42,7 @@ from .audio_common import (
     probe_audio_capability,
 )
 from .base import OfficialSampling, apply_shard, is_scored, run_eval_suite
+from .dataset_utils import load_hub_parquet
 from .limit_plan import base_attempts, eval_limit_plan
 from .sampling import allocate_limit, parse_shard, presharded_for_base, stratified_sample
 
@@ -51,6 +52,7 @@ PILLAR = "Audio & Speech Understanding"
 DOCS_URL = "docs/evals/fleurs_asr.md"
 
 DATASET_ID = "google/fleurs"
+DATASET_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 DEFAULT_FLEURS_LANGS = (
     "en_us",
     "es_419",
@@ -80,9 +82,11 @@ def _selected_langs() -> List[str]:
 
 
 def _load_fleurs_lang_rows(lang: str) -> List[Dict[str, Any]]:
-    from datasets import Audio, load_dataset
+    from datasets import Audio
 
-    ds = load_dataset(DATASET_ID, lang, split="test")
+    ds = load_hub_parquet(
+        DATASET_ID, f"parquet-data/{lang}/test-*.parquet",
+        revision=DATASET_REVISION)
     ds = ds.cast_column("audio", Audio(decode=False))
     rows: List[Dict[str, Any]] = []
     for idx, item in enumerate(ds):

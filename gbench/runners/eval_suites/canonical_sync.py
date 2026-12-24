@@ -5517,8 +5517,10 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'prerequisite error message only: add arm64/aarch64 source-build pip hint for tree-sitter-python==0.21.0 in _PIP_HINT; no prompt, parser, grammar version, or scoring changes'},
     'lcb': {"code_fp": '55e45b4b4ecacf99',
         "reason": 'code generation shards read with json.loads instead of load_dataset("json"), which pyarrow 27 fails on rows of 1 MB and more; the same rows in the same order (contest_date stays the ISO string of the file), no prompt, sampling, or grading changes'},
-    'mmau': {"code_fp": 'df24c15bb7cde1ac',
-        "reason": 'result schema metadata only: populate explicit leaderboard_comparable (False when limited, sharded, subset, or non-success) and reason; no prompt or scoring changes'},
+    'mmau': {"code_fp": 'c2b527d2ee00e62f',
+        "reason": ('reads one split with load_hub_parquet, at the revision '
+                   'recorded in CANONICAL_SYNC, the latest: the same rows, '
+                   'order and columns; no prompt or scoring changes')},
     'mobilegym': {"code_fp": '824d3262b5e914c3',
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
     'multilingual_mmlu': {"code_fp": 'c5584a264091b282',
@@ -5527,8 +5529,10 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
     'putnam': {"code_fp": '20bc74acd0cd0756',
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
-    'spoken_squad': {"code_fp": '4d759cf49a4ce95d',
-        "reason": 'result schema metadata only: populate explicit leaderboard_comparable (False when limited, sharded, subset, or non-success) and reason; no prompt or scoring changes'},
+    'spoken_squad': {"code_fp": 'da1568f62a754ac8',
+        "reason": ('loads the dataset at the revision recorded in '
+                   'CANONICAL_SYNC, the latest: the same rows; no prompt or '
+                   'scoring changes')},
     'swe_bench_multilingual': {"code_fp": '4a468ed1dc4ddbc4',
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
     'sycophancy_eval': {"code_fp": 'd66748018f47e286',
@@ -5569,8 +5573,10 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'packaging path move only: moved to gbench/third_party/eval_suites with LICENSE; no request or score changes'},
     'container_guard': {"code_fp": '95e77a33a9ed95e6',
         "reason": 'additive helper container_resource_args (DEFAULT_CONTAINER_NOFILE, DEFAULT_CONTAINER_SHM_SIZE) for --init / --ulimit nofile / --shm-size flags; no metadata-probe, request or score changes'},
-    'fleurs_asr': {"code_fp": '6e48bba50268e1e8',
-        "reason": 'result schema metadata only: populate explicit leaderboard_comparable (False when limited, sharded, subset, or non-success) and reason; no prompt or scoring changes'},
+    'fleurs_asr': {"code_fp": '013ff83728773342',
+        "reason": ('reads one split with load_hub_parquet, at the revision '
+                   'recorded in CANONICAL_SYNC, the latest: the same rows, '
+                   'order and columns; no prompt or scoring changes')},
     'gaia2': {"code_fp": '211fe3fabc1b9aab',
         "reason": 'socket listen backlog fix only: set request_queue_size = 128 on DetokenizeRelay and gaia2_cascade_judge servers so concurrent bursts do not drop SYNs at Python default backlog 5; no prompt, judge, or score changes'},
     'gdpval': {"code_fp": '91076a92bac8693d',
@@ -5581,8 +5587,10 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'additive native_base_url property (origin + /v1beta) for LiteLLM GEMINI_API_BASE wiring; no relay routing, security allowlist, or score changes'},
     'ifeval': {"code_fp": '36baabf70a59be06',
         "reason": 'packaging path move only: moved to gbench/third_party/eval_suites with LICENSE; no request or score changes'},
-    'librispeech_asr': {"code_fp": 'd2f564bfd1cf71c0',
-        "reason": 'result schema metadata only: populate explicit leaderboard_comparable (False when limited, sharded, subset, or non-success) and reason; no prompt or scoring changes'},
+    'librispeech_asr': {"code_fp": '0034d12d70c618bd',
+        "reason": ('reads one split with load_hub_parquet, at the revision '
+                   'recorded in CANONICAL_SYNC, the latest: the same rows, '
+                   'order and columns; no prompt or scoring changes')},
     'matharena_common': {"code_fp": '7f2cc975019e7777',
         "reason": 'the grading driver removes its temporary directory when it ends, and matharena_src moved verbatim to gbench/third_party/matharena_src; no request, grading or score changes'},
     'mcp_bench': {"code_fp": 'c860a96dc641c2ea',
@@ -5649,6 +5657,26 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": "sharded-run merge support only: add merge_shards, which recomputes the run's own aggregate over the union of the shards' traces, and extract the comparability reasons into a function both use; no prompt, request, or score changes"},
     'paloma': {"code_fp": '892fc6ce3a1edf70',
         "reason": "sharded-run merge support only: add merge_shards, which recomputes the run's own aggregate over the union of the shards' traces, and extract the per-domain scores, headline and comparability reasons into functions both use; no prompt, request, or score changes"},
+    'dataset_utils': {"code_fp": 'f8b7c4e04d281311',
+        "reason": ('adds load_hub_parquet; the other helpers are unchanged')},
+    'chartqa': {"code_fp": '5700085d18db27c2',
+        "reason": ('reads one split with load_hub_parquet: the same rows, '
+                   'order and columns; no prompt or scoring changes')},
+    'coco_caption': {"code_fp": 'ded0e3144550f83b',
+        "reason": ('reads one split with load_hub_parquet: the same rows, '
+                   'order and columns; no prompt or scoring changes')},
+    'codeforces': {"code_fp": 'e034e955d9fb6100',
+        "reason": ('reads one split with load_hub_parquet: the same rows, '
+                   'order and columns; no prompt or scoring changes')},
+    'docvqa': {"code_fp": '685d280bbe8185db',
+        "reason": ('reads one split with load_hub_parquet: the same rows, '
+                   'order and columns; no prompt or scoring changes')},
+    'infographicvqa': {"code_fp": 'bd305505fed82046',
+        "reason": ('reads one split with load_hub_parquet: the same rows, '
+                   'order and columns; no prompt or scoring changes')},
+    'textvqa': {"code_fp": 'e05b447b6c284d9a',
+        "reason": ('reads one split with load_hub_parquet: the same rows, '
+                   'order and columns; no prompt or scoring changes')},
 }
 
 
@@ -6244,11 +6272,11 @@ CODE_FP: Dict[str, str] = {
     "calendar_clarification": "1accb7464083b6dc",
     "causalbench": "26cc19b6133a2997",
     "chartography": "25d46ec9eb5a9646",
-    "chartqa": "6f48631dae9d5a6f",
+    "chartqa": "5700085d18db27c2",
     "charxiv": "6d7d11d5277458a7",
     "cimemories": "85b42ac6a9ab34de",
-    "coco_caption": "e7a945e14804fedd",
-    "codeforces": "417c7ade6bde46c1",
+    "coco_caption": "ded0e3144550f83b",
+    "codeforces": "e034e955d9fb6100",
     "complex_constraints": "9445fffca0af0707",
     "complexfuncbench": "535bdbe7036a4b63",
     "container_guard": "95e77a33a9ed95e6",
@@ -6258,14 +6286,14 @@ CODE_FP: Dict[str, str] = {
     "cybergym": "24dffecd1f15badd",
     "cyberseceval": "65a3cc18bf2c7032",
     "darkbench": "09b4b7a0caf7e8fd",
-    "dataset_utils": "0fd1990b26fffdab",
+    "dataset_utils": "f8b7c4e04d281311",
     "deepsearch_qa": "f11c53020594df02",
     "deepswe": "7391f0e5044e2119",
-    "docvqa": "82312ee15521a797",
+    "docvqa": "685d280bbe8185db",
     "extraction_common": "78fef03ada1241ec",
     "facts_grounding": "ab750e01b7b1e938",
     "fc_common": "2e1f1fd3ce64dd3d",
-    "fleurs_asr": "ba6fd456e3704035",
+    "fleurs_asr": "013ff83728773342",
     "fortress": "6b954c5693df247a",
     "frames": "20dcffbd0d6f74ea",
     "gaia": "0aaf177a759f7d84",
@@ -6289,13 +6317,13 @@ CODE_FP: Dict[str, str] = {
     "i18n_translate": "a1f73f36cd860ee0",
     "ifeval": "36baabf70a59be06",
     "imo_answer_bench": "10db7e689a2c0c8a",
-    "infographicvqa": "4a56ed8980b264d0",
+    "infographicvqa": "bd305505fed82046",
     "injecagent": "5fd5af2990969b5c",
     "judge_labels": "36854ccddca6f6cc",
     "lab_bench": "573a8b61d2fa4b14",
     "lambada_openai": "b51ef4ad4727c75e",
     "lcb": "55e45b4b4ecacf99",
-    "librispeech_asr": "716cc33e75b012dd",
+    "librispeech_asr": "0034d12d70c618bd",
     "limit_plan": "a7d1663f62ae3824",
     "livebench": "61b6f3b2e8d0fdbd",
     "loft_scifact": "d4b94cbc654fe120",
@@ -6310,7 +6338,7 @@ CODE_FP: Dict[str, str] = {
     "metrics": "4a278892c8f9978f",
     "mhj": "06baf5c1753437f4",
     "mm_safetybench": "a83da6b2e37334e1",
-    "mmau": "84e2a5d8bea0874e",
+    "mmau": "c2b527d2ee00e62f",
     "mmlu": "4d2cf61318a340c1",
     "mmlu_pro": "8a2a41edb38925cc",
     "mmlu_redux": "22640bf43bf32ba4",
@@ -6348,7 +6376,7 @@ CODE_FP: Dict[str, str] = {
     "simpleqa_verified": "d9dc92bb72f1c5a1",
     "skillsbench": "093298ca67a2b70f",
     "spider2": "868daec0394ecb5f",
-    "spoken_squad": "600cb6dfc7c31139",
+    "spoken_squad": "da1568f62a754ac8",
     "strongreject": "a8e99d1fb77b49da",
     "swe_agentic": "989fe4e8ae76f02c",
     "swe_atlas_qna": "509e8b6b98dab2ec",
@@ -6366,7 +6394,7 @@ CODE_FP: Dict[str, str] = {
     "terminal_bench": "731d504ca7a09d1a",
     "terminal_bench_4": "66f285189f99fc9a",
     "terminal_bench_science": "a3a38809e9c7729c",
-    "textvqa": "1b137b80e259bba7",
+    "textvqa": "e05b447b6c284d9a",
     "toolbench": "19e66b933a5ee91b",
     "triviaqa": "66ac3fe0fafa24f5",
     "truthfulqa": "3d3bcab71fb2aa77",
@@ -6697,8 +6725,8 @@ DEPENDS_ON: Dict[str, List[str]] = {
         "swe_agentic", "swe_thread_cap", "swebench_common", "vqa_common",
     ],
     "codeforces": [
-        "base", "container_guard", "limit_plan", "sampling", "sandbox", "swe_agentic",
-        "swe_thread_cap", "swebench_common",
+        "base", "container_guard", "dataset_utils", "limit_plan", "sampling", "sandbox",
+        "swe_agentic", "swe_thread_cap", "swebench_common",
     ],
     "complex_constraints": [
         "base", "container_guard", "gemini_relay", "limit_plan", "sampling", "sandbox",
@@ -6757,8 +6785,8 @@ DEPENDS_ON: Dict[str, List[str]] = {
         "swe_thread_cap", "swebench_common",
     ],
     "fleurs_asr": [
-        "audio_common", "base", "container_guard", "limit_plan", "sampling", "sandbox",
-        "swe_agentic", "swe_thread_cap", "swebench_common",
+        "audio_common", "base", "container_guard", "dataset_utils", "limit_plan", "sampling",
+        "sandbox", "swe_agentic", "swe_thread_cap", "swebench_common",
     ],
     "fortress": [
         "arc_agi", "base", "container_guard", "gemini_budget", "gpqa", "limit_plan", "metrics",
@@ -6871,8 +6899,8 @@ DEPENDS_ON: Dict[str, List[str]] = {
         "swe_thread_cap", "swebench_common",
     ],
     "librispeech_asr": [
-        "audio_common", "base", "container_guard", "limit_plan", "sampling", "sandbox",
-        "swe_agentic", "swe_thread_cap", "swebench_common",
+        "audio_common", "base", "container_guard", "dataset_utils", "limit_plan", "sampling",
+        "sandbox", "swe_agentic", "swe_thread_cap", "swebench_common",
     ],
     "limit_plan": [
         "base", "container_guard", "sampling", "sandbox", "swe_agentic", "swe_thread_cap",
@@ -6928,8 +6956,8 @@ DEPENDS_ON: Dict[str, List[str]] = {
         "swe_agentic", "swe_thread_cap", "swebench_common",
     ],
     "mmau": [
-        "audio_common", "base", "container_guard", "limit_plan", "option_letters", "sampling",
-        "sandbox", "swe_agentic", "swe_thread_cap", "swebench_common",
+        "audio_common", "base", "container_guard", "dataset_utils", "limit_plan", "option_letters",
+        "sampling", "sandbox", "swe_agentic", "swe_thread_cap", "swebench_common",
     ],
     "mmlu": [
         "base", "container_guard", "limit_plan", "loglikelihood_common", "sampling", "sandbox",

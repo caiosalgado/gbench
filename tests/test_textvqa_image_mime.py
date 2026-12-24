@@ -18,7 +18,7 @@ out as data:image/jpeg, never under a hard-coded image/png. The HF download is f
 
 from unittest import mock
 
-from gbench.runners.eval_suites.textvqa import _load_textvqa_samples
+from gbench.runners.eval_suites import textvqa
 
 _JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + b"\x00" * 16
 _PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
@@ -28,8 +28,8 @@ def _load(rows):
     def fake(path, *a, **k):
         assert path == "lmms-lab/textvqa"
         return rows
-    with mock.patch("datasets.load_dataset", autospec=True, side_effect=fake):
-        return _load_textvqa_samples()
+    with mock.patch.object(textvqa, "load_hub_parquet", autospec=True, side_effect=fake):
+        return textvqa._load_textvqa_samples()
 
 
 def _url(sample):

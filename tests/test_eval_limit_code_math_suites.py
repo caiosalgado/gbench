@@ -160,12 +160,11 @@ def test_bigcodebench_run_logs_and_records_the_plan(monkeypatch, caplog):
 # --------------------------------------------------------------------------- codeforces
 def test_codeforces_limit_is_five_problems(monkeypatch):
     from gbench.runners.eval_suites import codeforces as CF
-    import datasets
     rows = [{"id": f"{i}/A", "contest_id": i, "official_tests": [{"input": "1", "output": "1"}],
              "generated_tests": 0, "contest_type": "CF"} for i in range(12)]
     prompts = [{"id": f"{i}/A", "language": "python", "prompt": f"p{i}"} for i in range(12)]
-    monkeypatch.setattr(datasets, "load_dataset",
-                        lambda repo, cfg, **k: prompts if cfg == "verifiable-prompts" else rows)
+    monkeypatch.setattr(CF, "load_hub_parquet", lambda repo, files, **k: (
+        prompts if files.startswith("verifiable-prompts/") else rows))
     monkeypatch.setattr(CF, "_load_generated_tests", lambda contest, pid: [])
     monkeypatch.delenv("GBENCH_SHARD", raising=False)
     assert len(CF._load_codeforces_samples(limit=5)) == 5

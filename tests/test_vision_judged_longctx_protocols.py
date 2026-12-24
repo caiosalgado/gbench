@@ -89,6 +89,8 @@ class _FakeDS(list):
 def _fake_datasets(monkeypatch, loader):
     monkeypatch.setitem(sys.modules, "datasets",
                         types.SimpleNamespace(load_dataset=loader, Image=lambda **k: None))
+    for suite in (chartqa, coco_caption, docvqa, infographicvqa, textvqa):
+        monkeypatch.setattr(suite, "load_hub_parquet", loader)
 
 
 def _serve(replies, completion_tokens=5):
@@ -198,8 +200,8 @@ def test_doc_suites_load_the_pinned_lmms_eval_split(module, loader, config, n, m
     _fake_datasets(monkeypatch, _load)
     (messages, gold, meta), = getattr(module, loader)()
     (args, kwargs), = calls
-    assert args == ("lmms-lab-encoder/DocVQA", config)
-    assert kwargs == {"split": "validation", "revision": "539088ef8a8ada01ac8e2e6d4e372586748a265e"}
+    assert args == ("lmms-lab-encoder/DocVQA", f"{config}/validation-*.parquet")
+    assert kwargs == {"revision": "539088ef8a8ada01ac8e2e6d4e372586748a265e"}
     assert messages[0]["content"][1]["text"] == (
         "What is the date?\nAnswer the question using a single word or phrase.")
     assert gold == ["May 1"]
@@ -259,8 +261,8 @@ def _coco_fixture(monkeypatch, n=3, missing=False):
                        "answer": ["other refs"]} for i in range(1 + int(missing), n + 1)])
     calls = []
 
-    def _load(name, **k):
-        calls.append((name, k))
+    def _load(name, *files, **k):
+        calls.append((name, *files, k))
         return split if name == coco_caption._SPLIT_DATASET else images
     _fake_datasets(monkeypatch, _load)
     monkeypatch.setattr(coco_caption, "_N_IMAGES", n)
@@ -272,8 +274,8 @@ def test_coco_loads_the_karpathy_test_split_with_its_references(monkeypatch):
     samples = coco_caption._load_coco_caption_samples()
     assert calls == [("yerevann/coco-karpathy",
                       {"split": "test", "revision": "448fdb1bc7b2d09e46881c4541a14d796a3d41e8"}),
-                     ("lmms-lab/COCO-Caption",
-                      {"split": "val", "revision": "c3213b54e173ae86517d481de17f31439d6f8c72"})]
+                     ("lmms-lab/COCO-Caption", "data/val-*.parquet",
+                      {"revision": "c3213b54e173ae86517d481de17f31439d6f8c72"})]
     assert len(samples) == 3
     messages, refs, meta = samples[1]
     assert refs == ["a photo of thing 2", "thing 2 in a photo"]      # Karpathy sentences

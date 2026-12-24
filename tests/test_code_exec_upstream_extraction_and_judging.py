@@ -155,8 +155,7 @@ def test_the_loader_keeps_the_rows_input_mode(monkeypatch):
            [{"input": "1", "output": "2"}], "generated_checker": None, "time_limit": 2.0,
            "memory_limit": 256.0, "testset_size": 1, "official_tests_complete": True,
            "input_mode": "file", "generated_tests": 0, "language": "python", "prompt": "Solve."}
-    import datasets
-    monkeypatch.setattr(datasets, "load_dataset", lambda *a, **k: [row])
+    monkeypatch.setattr(CF, "load_hub_parquet", lambda *a, **k: [row])
     (msgs, gold, meta), = CF._load_codeforces_samples()
     assert gold["input_mode"] == "file"
 

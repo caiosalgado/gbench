@@ -25,6 +25,8 @@ Covers:
      and `programbench eval` commands/config overlays, `InstanceEvalSummary` / raw
      `EvaluationResult` / legacy record parsing, and `base.endpoint_api_key()` wiring.
   4. `nestful`: updated surviving-fork SHA fetch instructions and doc/error alignment.
+  5. `dataset_utils.load_hub_parquet`: only the files of one split are downloaded, and a split
+     that is not complete is an error.
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from gbench.runners.eval_suites import biomysterybench as BIO
+from gbench.runners.eval_suites import dataset_utils
 from gbench.runners.eval_suites import nestful as NEST
 from gbench.runners.eval_suites import programbench as PB
 from gbench.runners.eval_suites import ruler as RULER
@@ -398,3 +401,74 @@ def test_nestful_func_dir_and_docs_use_surviving_fork_sha_fetch(tmp_path, monkey
     assert "https://github.com/TathagataChakraborti/NESTFUL" in doc
     assert f"git -C NESTFUL fetch --depth 1 origin {NEST.NESTFUL_COMMIT}" in doc
     assert "git clone https://github.com/IBM/NESTFUL" not in doc
+
+
+def _hub_with(names, root, monkeypatch):
+    """A Hub of parquet files with two rows each, and the folder of what was downloaded."""
+    import datasets
+    from huggingface_hub.utils import filter_repo_objects
+
+    def snapshot_download(repo, *, repo_type, revision, allow_patterns):
+        assert (repo, repo_type, revision) == ("org/data", "dataset", "abc")
+        for name in filter_repo_objects(names, allow_patterns=allow_patterns):
+            path = root / "snapshot" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            pq.write_table(pa.table({"row": [f"{name} {i}" for i in (1, 2)]}), path)
+        return str(root / "snapshot")
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", snapshot_download)
+    monkeypatch.setattr(datasets.config, "HF_DATASETS_CACHE", str(root / "arrow"))
+    return root / "snapshot"
+
+
+def test_load_hub_parquet_downloads_one_split_and_keeps_its_order(tmp_path, monkeypatch):
+    split = [f"data/test-0000{i}-of-00003.parquet" for i in range(3)]
+    train, mini, other = (f"{name}-00000-of-00001.parquet"
+                          for name in ("data/train", "data/test_mini", "other/test"))
+    folder = _hub_with([split[2], train, mini, other, "README.md", *split[:2]],
+                       tmp_path, monkeypatch)
+
+    def rows_of(files):
+        return dataset_utils.load_hub_parquet("org/data", files, revision="abc")["row"]
+
+    # The splits of earlier runs stay in the same folder.
+    for name in (mini, other):
+        assert rows_of(name.replace("00000-of-00001", "*")) == [f"{name} 1", f"{name} 2"]
+    assert rows_of("data/test-*.parquet") == [f"{name} {i}" for name in split for i in (1, 2)]
+    assert {str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file()} == {
+        mini, other, *split}
+
+
+def test_load_hub_parquet_takes_a_file_without_a_count_in_its_name(tmp_path, monkeypatch):
+    _hub_with(["clean/test/0000.parquet", "clean/train.100/0000.parquet"], tmp_path, monkeypatch)
+    rows = dataset_utils.load_hub_parquet("org/data", "clean/test/*.parquet", revision="abc")
+    assert rows["row"] == ["clean/test/0000.parquet 1", "clean/test/0000.parquet 2"]
+
+
+@pytest.mark.parametrize("names, error", [
+    (["data/test-00001-of-00002.parquet"], r"only 1 file\(s\) of the split data/test-"),
+    (["data/train-00000-of-00001.parquet"], "no file matches data/test-"),
+    ([], "no file matches data/test-")])
+def test_load_hub_parquet_refuses_a_part_of_a_split(names, error, tmp_path, monkeypatch):
+    # Offline, `snapshot_download` can return the folder of an earlier run, whatever is in it.
+    # The number of files comes from their names, not from a folder above them.
+    root = tmp_path / "run-1-of-1"
+    _hub_with(names, root, monkeypatch)
+    with pytest.raises(FileNotFoundError, match=f"org/data@abc: {error}"):
+        dataset_utils.load_hub_parquet("org/data", "data/test-*.parquet", revision="abc")
+
+
+@pytest.mark.parametrize("suite, loader, args, files", [
+    ("librispeech_asr", "_load_librispeech_split_rows", ["clean"], "clean/test/*.parquet"),
+    ("fleurs_asr", "_load_fleurs_lang_rows", ["hi_in"], "parquet-data/hi_in/test-*.parquet"),
+    ("mmau", "_load_mmau_samples", [], "data/test_mini-*.parquet"),
+    ("textvqa", "_load_textvqa_samples", [], "data/validation-*.parquet"),
+    ("chartqa", "_load_chartqa_samples", [], "data/test-*.parquet"),
+])
+def test_suites_download_the_split_they_score(suite, loader, args, files, monkeypatch):
+    module = importlib.import_module(f"gbench.runners.eval_suites.{suite}")
+    load = mock.Mock(side_effect=RuntimeError("stop"))
+    monkeypatch.setattr(module, "load_hub_parquet", load)
+    with pytest.raises(RuntimeError, match="stop"):
+        getattr(module, loader)(*args)
+    assert load.call_args.args[1] == files and len(load.call_args.kwargs["revision"]) == 40

@@ -263,7 +263,6 @@ def test_an_empty_shard_is_an_honest_empty_row(monkeypatch):
 
 def test_an_image_dataset_is_sharded_by_row_before_the_limit(monkeypatch):
     """A toy split of 12 rows with --shard 2/4 and --eval-limit 2 yields 2 rows of rows[1::4]."""
-    import datasets
     from gbench.runners.eval_suites import chartqa
 
     class _Split(list):
@@ -273,7 +272,7 @@ def test_an_image_dataset_is_sharded_by_row_before_the_limit(monkeypatch):
     rows = _Split({"query": f"q{i}", "label": [str(i)], "type": "human" if i % 2 else "augmented",
                    "imgname": f"{i}.png", "image": {"bytes": b"\x89PNG" + bytes([i])}}
                   for i in range(12))
-    monkeypatch.setattr(datasets, "load_dataset", lambda *a, **k: rows)
+    monkeypatch.setattr(chartqa, "load_hub_parquet", lambda *a, **k: rows)
     monkeypatch.setenv("GBENCH_SHARD", "2/4")
     samples = chartqa._load_chartqa_samples(limit=2)
     want = {r["query"] for r in rows[1::4]}

@@ -48,6 +48,7 @@ PILLAR = "Audio & Speech Understanding"
 DOCS_URL = "docs/evals/spoken_squad.md"
 
 DATASET_ID = "AudioLLMs/spoken_squad_test"
+DATASET_REVISION = "b55aab98726d0eab95eeef1ee9992a0532b3226e"
 
 OFFICIAL_SAMPLING = OfficialSampling(
     reference="AudioLLMs/spoken_squad_test (Li et al., 2018)",
@@ -70,7 +71,7 @@ def _load_spoken_squad_samples(
 ) -> List[Tuple[List[Dict[str, Any]], Any, Dict[str, Any]]]:
     from datasets import Audio, load_dataset
 
-    ds = load_dataset(DATASET_ID, split="test")
+    ds = load_dataset(DATASET_ID, split="test", revision=DATASET_REVISION)
     audio_col = "context" if "context" in ds.column_names else "audio"
     ds = ds.cast_column(audio_col, Audio(decode=False))
 

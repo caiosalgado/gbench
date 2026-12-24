@@ -52,7 +52,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .limit_plan import base_attempts, eval_limit_plan
 from .base import apply_shard, finalize_shard_fields, run_eval_suite
 from .sampling import limit_dataset, presharded_for_base
-from .dataset_utils import extract_lossless_image_b64
+from .dataset_utils import extract_lossless_image_b64, load_hub_parquet
 from .metrics import finalize_mean_metric, record_budget_cutoffs
 from .vqa_common import lmms_eval_sampling
 from .charxiv import image_mime   # the MIME type the bytes carry (PNG, GIF, WebP, else JPEG)
@@ -78,10 +78,11 @@ def _load_infographicvqa_samples(
     limit: Optional[int] = None,
 ) -> List[Tuple[List[Dict[str, Any]], Any, Dict[str, Any]]]:
     """Load the pinned InfographicVQA validation split with the original image bytes."""
-    from datasets import load_dataset, Image
+    from datasets import Image
 
     try:
-        ds = load_dataset(DATASET, CONFIG, split=SPLIT, revision=DATASET_REVISION)
+        ds = load_hub_parquet(DATASET, f"{CONFIG}/{SPLIT}-*.parquet",
+                              revision=DATASET_REVISION)
     except Exception as e:
         raise RuntimeError(
             f"infographicvqa: could not load {DATASET} ({CONFIG}, {SPLIT}, revision "

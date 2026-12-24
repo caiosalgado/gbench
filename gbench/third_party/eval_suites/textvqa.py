@@ -53,7 +53,7 @@ from .limit_plan import base_attempts, eval_limit_plan
 from .base import apply_shard, finalize_shard_fields, run_eval_suite
 from .sampling import limit_dataset, presharded_for_base
 from .charxiv import image_mime   # the MIME type the bytes carry (PNG, GIF, WebP, else JPEG)
-from .dataset_utils import extract_lossless_image_b64
+from .dataset_utils import extract_lossless_image_b64, load_hub_parquet
 from .metrics import record_budget_cutoffs
 from .vqa_common import lmms_eval_sampling
 
@@ -75,9 +75,10 @@ def _load_textvqa_samples(
     limit: Optional[int] = None,
 ) -> List[Tuple[List[Dict[str, Any]], Any, Dict[str, Any]]]:
     """Load the TextVQA validation split with the original image bytes (no re-encoding)."""
-    from datasets import load_dataset, Image
+    from datasets import Image
 
-    ds = load_dataset(DATASET, split="validation", revision=DATASET_REVISION)
+    ds = load_hub_parquet(
+        DATASET, "data/validation-*.parquet", revision=DATASET_REVISION)
     if hasattr(ds, "cast_column"):
         ds = ds.cast_column("image", Image(decode=False))
 

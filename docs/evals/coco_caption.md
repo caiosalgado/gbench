@@ -87,9 +87,9 @@ COCO captioning results (papers, PaliGemma/Gemma reports) use, with lmms-eval's
 - A **vision-capable** endpoint (the image is sent as a base64 data URL to
   `/v1/chat/completions`).
 - `datasets`, which downloads both pinned revisions from the Hugging Face Hub on first use:
-  the Karpathy split (about 25 MB) and `lmms-lab/COCO-Caption` (its `val` and `test` parquet
-  files, about 6.2 GB each; the 5,000 Karpathy test images are taken from `val`), plus the
-  prepared Arrow cache `datasets` writes next to them. Plan for about 26 GB of free disk.
+  the Karpathy split (about 25 MB) and the `val` parquet files of `lmms-lab/COCO-Caption` (about
+  6.6 GB; the 5,000 Karpathy test images are taken from them), plus the prepared Arrow cache
+  `datasets` writes next to them. Plan for about 14 GB of free disk.
 - No API keys.
 
 If `pycocoevalcap`, Java or a scorer is missing the suite hard-errors (`infra_required`)

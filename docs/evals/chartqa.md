@@ -72,7 +72,8 @@ order, and all 2,500 images are pixel-identical (checked row by row), so the sco
 ## Requirements
 - A **vision-language model** endpoint (OpenAI-compatible `/v1/chat/completions` that accepts
   `image_url` data URIs).
-- `datasets` (downloads the pinned dataset revision from the Hugging Face Hub on first use).
+- `datasets` (downloads the test split at the pinned revision from the Hugging Face Hub on first
+  use, about 70 MB).
 
 ## Run
 ```bash

@@ -39,6 +39,10 @@ def _patch_hf(fn):
     return mock.patch("datasets.load_dataset", autospec=True, side_effect=fn)
 
 
+def _patch_parquet(suite, fn):
+    return mock.patch.object(suite, "load_hub_parquet", autospec=True, side_effect=fn)
+
+
 class _FakeDS:
     """Enough of `datasets.Dataset` for the loaders: column reads, row reads, iteration."""
 
@@ -96,14 +100,14 @@ def test_chartqa_loader_splits_by_half_and_refuses_imageless_rows():
         calls.append((path, kwargs.get("revision")))
         return rows
 
-    with _patch_hf(fake):
+    with _patch_parquet(chartqa, fake):
         samples = chartqa._load_chartqa_samples(limit=4)
     assert calls == [(chartqa.DATASET, chartqa.DATASET_REVISION)]
     cats = sorted(meta["category"] for _m, _g, meta in samples)
     assert cats == ["augmented", "augmented", "human", "human"]
 
     bad = rows[:1] + [{"query": "q", "label": "1", "type": "human", "image": None, "imgname": "x"}]
-    with _patch_hf(lambda *a, **k: bad):
+    with _patch_parquet(chartqa, lambda *a, **k: bad):
         with pytest.raises(RuntimeError, match="no decodable image"):
             chartqa._load_chartqa_samples()
 
@@ -130,7 +134,7 @@ def test_textvqa_accuracy_is_leave_one_out_over_ten():
 
 def test_textvqa_loader_refuses_imageless_rows():
     rows = [{"question": "q", "answers": ["a"] * 10, "image": None, "question_id": 7}]
-    with _patch_hf(lambda *a, **k: rows):
+    with _patch_parquet(textvqa, lambda *a, **k: rows):
         with pytest.raises(RuntimeError, match="no decodable image"):
             textvqa._load_textvqa_samples()
 
@@ -374,7 +378,7 @@ def test_coco_caption_prompt_and_flags(monkeypatch):
     split = [{"filename": "COCO_val2014_000000000003.jpg", "cocoid": 3,
               "sentences": ["A cat.", "A small cat."]}]
     monkeypatch.setattr(coco_caption, "_N_IMAGES", 1)
-    with _patch_hf(lambda path, *a, **k: split if path == "yerevann/coco-karpathy" else rows):
+    with _patch_hf(lambda *a, **k: split), _patch_parquet(coco_caption, lambda *a, **k: rows):
         (msgs, refs, meta), = coco_caption._load_coco_caption_samples()
     assert msgs[0]["content"][1] == {"type": "text", "text": "Describe the image briefly."}
 

@@ -69,7 +69,8 @@ with 10 human answers. Images are sent losslessly (the original bytes).
 ## Requirements
 - A **vision-language model** endpoint (OpenAI-compatible `/v1/chat/completions` that accepts
   `image_url` data URIs).
-- `datasets` (downloads the pinned dataset revision from the Hugging Face Hub on first use).
+- `datasets` (downloads the validation split at the pinned revision from the Hugging Face Hub on
+  first use, about 920 MB).
 
 ## Run
 ```bash

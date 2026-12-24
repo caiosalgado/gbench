@@ -356,15 +356,15 @@ def test_audio_loaders_sampling_sharding_and_fleurs_cmn(monkeypatch):
         def cast_column(self, col, feat):
             return self
 
-    def fake_load_dataset(dataset_id, config_name=None, split=None):
+    def fake_load_dataset(dataset_id, files=None, split=None, *, revision):
         if dataset_id == "openslr/librispeech_asr":
             return FakeDS(
-                [{"id": f"{config_name}_{i}", "text": f"sample text {i}", "audio": fake_audio} for i in range(4)],
+                [{"id": f"{files}_{i}", "text": f"sample text {i}", "audio": fake_audio} for i in range(4)],
                 ["id", "text", "audio"],
             )
         if dataset_id == "google/fleurs":
             return FakeDS(
-                [{"id": f"{config_name}_{i}", "raw_transcription": f"hello {i}", "audio": fake_audio} for i in range(3)],
+                [{"id": f"{files}_{i}", "raw_transcription": f"hello {i}", "audio": fake_audio} for i in range(3)],
                 ["id", "raw_transcription", "audio"],
             )
         if dataset_id == "lmms-lab/MMAU":
@@ -396,6 +396,10 @@ def test_audio_loaders_sampling_sharding_and_fleurs_cmn(monkeypatch):
     fake_datasets.load_dataset = fake_load_dataset
     fake_datasets.Audio = lambda decode=False: None
     monkeypatch.setitem(sys.modules, "datasets", fake_datasets)
+    for suite in ("fleurs_asr", "librispeech_asr", "mmau"):
+        monkeypatch.setattr(
+            f"gbench.runners.eval_suites.{suite}.load_hub_parquet", fake_load_dataset
+        )
 
     libri_samples, libri_plan = _load_librispeech_samples(limit=4)
     assert len(libri_samples) == 4
@@ -413,7 +417,7 @@ def test_audio_loaders_sampling_sharding_and_fleurs_cmn(monkeypatch):
 
 
 def _install_fake_asr_datasets(monkeypatch, *, fleurs_counts=None, libri_counts=None):
-    """Install a fake ``datasets`` module tracking every ``load_dataset`` call."""
+    """Fake the downloads of the ASR suites and track every one."""
     import sys
     import types
 
@@ -434,9 +438,10 @@ def _install_fake_asr_datasets(monkeypatch, *, fleurs_counts=None, libri_counts=
         def __len__(self):
             return len(self._rows)
 
-    def fake_load_dataset(dataset_id, config_name=None, split=None):
-        loaded_calls.append((dataset_id, config_name, split))
+    def fake_load_hub_parquet(dataset_id, files, *, revision):
+        loaded_calls.append((dataset_id, files))
         if dataset_id == "google/fleurs":
+            config_name = files.split("/")[1]
             n = (fleurs_counts or {}).get(config_name, 10)
             return FakeDS(
                 [
@@ -449,6 +454,7 @@ def _install_fake_asr_datasets(monkeypatch, *, fleurs_counts=None, libri_counts=
                 ]
             )
         if dataset_id == "openslr/librispeech_asr":
+            config_name = files.split("/")[0]
             n = (libri_counts or {}).get(config_name, 10)
             return FakeDS(
                 [
@@ -463,9 +469,12 @@ def _install_fake_asr_datasets(monkeypatch, *, fleurs_counts=None, libri_counts=
         raise AssertionError(f"Unexpected dataset: {dataset_id}")
 
     fake_datasets = types.ModuleType("datasets")
-    fake_datasets.load_dataset = fake_load_dataset
     fake_datasets.Audio = lambda decode=False: None
     monkeypatch.setitem(sys.modules, "datasets", fake_datasets)
+    for suite in ("fleurs_asr", "librispeech_asr"):
+        monkeypatch.setattr(
+            f"gbench.runners.eval_suites.{suite}.load_hub_parquet", fake_load_hub_parquet
+        )
     return loaded_calls
 
 
@@ -643,7 +652,7 @@ def test_spoken_squad_sends_whole_passages_and_encodes_each_once(monkeypatch, tm
     on_disk.write_bytes(_make_wav_bytes(duration_s=2.0))
     clips.append({"bytes": None, "path": str(on_disk)})
     fake_datasets = types.ModuleType("datasets")
-    fake_datasets.load_dataset = lambda dataset_id, split=None: FakeDS(
+    fake_datasets.load_dataset = lambda dataset_id, split=None, revision=None: FakeDS(
         {"context": clip, "instruction": f"Q {i}?", "answer": "Paris"}
         for i, clip in enumerate(clips)
     )

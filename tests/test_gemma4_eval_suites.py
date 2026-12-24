@@ -31,12 +31,12 @@ from gbench.runners.eval_suites.multilingual_mmlu import _eval_multilingual_mmlu
 from gbench.runners.eval_suites.coco_caption import _load_coco_caption_samples
 
 
-def _patch_hf(rows_by_dataset):
+def _patch_hf(rows_by_dataset, target="datasets.load_dataset"):
     def _fake_load_dataset(path, *args, **kwargs):
         if path not in rows_by_dataset:
             raise AssertionError(f"unexpected dataset: {path}")
         return rows_by_dataset[path]
-    return mock.patch("datasets.load_dataset", autospec=True, side_effect=_fake_load_dataset)
+    return mock.patch(target, autospec=True, side_effect=_fake_load_dataset)
 
 
 def test_arc_agi():
@@ -58,7 +58,8 @@ def test_arc_agi():
 def test_docvqa():
     img = Image.new("RGB", (10, 10), color="white")
     dummy = [{"question": "Total amount?", "answers": ["$100.50"], "image": img, "data_type": "invoice"}]
-    with _patch_hf({"lmms-lab-encoder/DocVQA": dummy, "hf-internal-testing/fixtures_docvqa": dummy}):
+    with _patch_hf({"lmms-lab-encoder/DocVQA": dummy},
+                   "gbench.runners.eval_suites.docvqa.load_hub_parquet"):
         samples = _load_docvqa_samples(limit=1)
         assert len(samples) == 1
     assert _eval_docvqa("$100.50", ["$100.50"]) is True
@@ -70,7 +71,8 @@ def test_docvqa():
 def test_chartqa():
     img = Image.new("RGB", (10, 10), color="blue")
     dummy = [{"query": "What is the highest value?", "label": ["45.2%"], "image": img}]
-    with _patch_hf({"ahmed-masry/ChartQA": dummy, "HuggingFaceM4/ChartQA": dummy}):
+    with _patch_hf({"ahmed-masry/ChartQA": dummy},
+                   "gbench.runners.eval_suites.chartqa.load_hub_parquet"):
         samples = _load_chartqa_samples(limit=1)
         assert len(samples) == 1
     assert _eval_chartqa("45.2%", ["45.2%"]) is True
@@ -158,7 +160,9 @@ def test_coco_caption():
               "answer": ["A dog running in a green park.", "A happy dog in a field."],
               "id": 7}]
     import gbench.runners.eval_suites.coco_caption as coco
-    with _patch_hf({"yerevann/coco-karpathy": split, "lmms-lab/COCO-Caption": dummy}), \
+    with _patch_hf({"yerevann/coco-karpathy": split}), \
+            _patch_hf({"lmms-lab/COCO-Caption": dummy},
+                      "gbench.runners.eval_suites.coco_caption.load_hub_parquet"), \
             mock.patch.object(coco, "_N_IMAGES", 1):
         samples = _load_coco_caption_samples(limit=1)
         assert len(samples) == 1

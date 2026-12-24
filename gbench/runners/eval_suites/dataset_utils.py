@@ -33,6 +33,31 @@ except Exception:
     csv.field_size_limit(2147483647)
 
 
+def load_hub_parquet(repo: str, files: str, *, revision: str) -> Any:
+    """Load the parquet ``files`` of a Hub dataset and download nothing else.
+
+    ``load_dataset(repo, split=...)`` first downloads and converts all splits
+    of the config: 62 GB for the 0.7 GB of LibriSpeech's two test sets.
+    ``files`` is a glob that names one split, like ``data/test-*.parquet``.
+    """
+    from datasets import load_dataset
+    from huggingface_hub import snapshot_download
+
+    folder = snapshot_download(
+        repo, repo_type="dataset", revision=revision, allow_patterns=files)
+    paths = sorted(str(path) for path in Path(folder).glob(files))
+    if not paths:
+        raise FileNotFoundError(f"{repo}@{revision}: no file matches {files}")
+    # Without a network the folder can be what earlier runs left, and not all
+    # of it. The file names say how many there are (-00000-of-00003.parquet).
+    count = re.search(r"-of-(\d+)\.parquet$", paths[0])
+    if len(paths) != (int(count[1]) if count else 1):
+        raise FileNotFoundError(
+            f"{repo}@{revision}: only {len(paths)} file(s) of the split "
+            f"{files} are here")
+    return load_dataset("parquet", data_files=paths, split="train")
+
+
 def extract_lossless_image_b64(img_val: Any, base_dir: Optional[str] = None) -> Optional[str]:
     """Extract a raw base64 string from image bytes, a PIL object, or a path/data-URI string.
 

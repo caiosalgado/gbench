@@ -42,13 +42,15 @@ from gbench.runners.eval_suites.ruler import _eval_ruler
 from gbench.runners.eval_suites.textvqa import _eval_textvqa, _load_textvqa_samples
 
 
-def _patch_hf(rows_by_dataset):
+def _patch_hf(rows_by_dataset, target="datasets.load_dataset"):
     """Serve fixed rows in place of an HF Hub download.
 
     Every loader does `from datasets import load_dataset` inside its own body,
     so patching the attribute on the package is enough and nothing has to be
     imported before the loader runs. Requesting a dataset that the test did not
     supply raises, which is what catches a renamed or mistyped dataset id.
+    For a suite that reads one split with `load_hub_parquet`, `target` is the
+    suite's name for that function.
     """
 
     def _fake_load_dataset(path, *args, **kwargs):
@@ -56,7 +58,7 @@ def _patch_hf(rows_by_dataset):
             raise AssertionError(f"loader asked for an unexpected dataset: {path}")
         return rows_by_dataset[path]
 
-    return mock.patch("datasets.load_dataset", autospec=True, side_effect=_fake_load_dataset)
+    return mock.patch(target, autospec=True, side_effect=_fake_load_dataset)
 
 
 MMLU_PRO_ROWS = [
@@ -296,7 +298,8 @@ def test_textvqa_loader_converts_to_rgb_png_data_url():
     pytest.importorskip("PIL")      # Pillow is declared: CI's skip gate fails a skip here
     # CMYK is the case the loader's mode check exists for.
     rows = [{"question": "What brand is on the can?", "answers": ["coca-cola"], "image": Image.new("CMYK", (4, 2))}]
-    with _patch_hf({"lmms-lab/textvqa": rows}):
+    with _patch_hf({"lmms-lab/textvqa": rows},
+                   "gbench.runners.eval_suites.textvqa.load_hub_parquet"):
         samples = _load_textvqa_samples()
 
     messages, gold, meta = samples[0]
@@ -328,6 +331,9 @@ def _cf_row(ct, i):
             "rating": 1200, "language": "python", "prompt": f"Solve {ct}{i} in Python."}
 
 
+CODEFORCES_LOAD = "gbench.runners.eval_suites.codeforces.load_hub_parquet"
+
+
 def test_codeforces_loader_does_NOT_force_a_contest_type_quota():
     """The 40/30/30 CF/ICPC/IOI split was invented here and described as "balanced".
 
@@ -340,7 +346,7 @@ def test_codeforces_loader_does_NOT_force_a_contest_type_quota():
     rows = ([_cf_row("CF", i) for i in range(20)]
             + [_cf_row("ICPC", i) for i in range(20)]
             + [_cf_row("IOI", i) for i in range(2)])
-    with _patch_hf({"open-r1/codeforces": rows}):
+    with _patch_hf({"open-r1/codeforces": rows}, CODEFORCES_LOAD):
         samples = _load_codeforces_samples(limit=10)
 
     counts = {}
@@ -356,14 +362,9 @@ def test_codeforces_loader_does_NOT_force_a_contest_type_quota():
 def test_codeforces_loader_uses_the_verifiable_test_split():
     """`-cots` is a CoT distillation TRAIN set with five generations per problem: the old
     500-row sample was 100 distinct problems counted 5x. It also starts at 2010."""
-    with _patch_hf({"open-r1/codeforces": [_cf_row("CF", 0)]}) as loader:
+    with _patch_hf({"open-r1/codeforces": [_cf_row("CF", 0)]}, CODEFORCES_LOAD) as loader:
         _load_codeforces_samples()
-    path = loader.call_args_list[0].args[0]
-    kwargs = loader.call_args_list[0].kwargs
-    args = loader.call_args_list[0].args
-    assert path == "open-r1/codeforces"
-    assert "verifiable" in args or kwargs.get("name") == "verifiable" or "verifiable" in str(args)
-    assert kwargs.get("split") == "test"
+    assert loader.call_args_list[0].args == ("open-r1/codeforces", "verifiable/test-*.parquet")
 
 
 def test_codeforces_grades_on_official_tests_and_fails_when_untested():

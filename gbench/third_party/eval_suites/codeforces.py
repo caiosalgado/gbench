@@ -65,6 +65,7 @@ import sys
 import tempfile
 from typing import Any, Dict, List, Optional, Tuple, Union
 from .base import apply_shard, finalize_shard_fields, is_scored, run_eval_suite, strip_thinking_tags
+from .dataset_utils import load_hub_parquet
 from .limit_plan import base_attempts, eval_limit_plan
 from .sampling import stratified_sample, presharded_for_base
 from .sandbox import run_sandboxed
@@ -217,8 +218,9 @@ def _load_codeforces_samples(enable_thinking: bool = False,
     checker go into the store under the gold's `tests_ref` and the gold holds only those counts
     and digests: the gold is stored in every trace, and the generated tests of the full split
     are about 20 GB. Without a store the gold holds them too."""
-    from datasets import load_dataset
-    ds = list(load_dataset(_REPO, _CONFIG, split=_SPLIT, revision=_REVISION))
+    folder = "data" if _CONFIG == "default" else _CONFIG
+    ds = list(load_hub_parquet(
+        _REPO, f"{folder}/{_SPLIT}-*.parquet", revision=_REVISION))
 
     # The dataset ships its own prompt (Python and C++ variants). Use it rather than a bespoke
     # one so the number is about the model, not about our phrasing. It is REQUIRED: silently
@@ -226,7 +228,9 @@ def _load_codeforces_samples(enable_thinking: bool = False,
     # hard-errors (never a silent degradation).
     prompts: Dict[str, str] = {}
     try:
-        for r in load_dataset(_REPO, "verifiable-prompts", split=_SPLIT, revision=_REVISION):
+        for r in load_hub_parquet(
+                _REPO, f"verifiable-prompts/{_SPLIT}-*.parquet",
+                revision=_REVISION):
             if str(r.get("language", "")).lower().startswith("py"):
                 prompts[str(r.get("id"))] = str(r.get("prompt") or "")
     except Exception as e:                                              # noqa: BLE001
