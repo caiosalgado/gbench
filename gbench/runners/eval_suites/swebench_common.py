@@ -2248,6 +2248,30 @@ def relays_started_since(mark: int) -> List[Dict[str, Any]]:
     return out
 
 
+#: The name a container reaches this host by where docker runs in a virtual machine.
+DOCKER_VM_HOST = "host.docker.internal"
+
+
+def docker_in_vm() -> bool:
+    """Whether docker's networks live in a virtual machine and not on this host: always on macOS
+    (Docker Desktop, Colima, Podman). A network's gateway is then an address of the machine,
+    which no process of this host can listen on."""
+    return sys.platform == "darwin"
+
+
+def container_host(gateway: str) -> str:
+    """The host a container reaches this host at, given its network's gateway: the gateway, or
+    DOCKER_VM_HOST where docker runs in a virtual machine."""
+    return DOCKER_VM_HOST if docker_in_vm() else gateway
+
+
+def listen_host(bind_host: str) -> str:
+    """The address a relay that containers reach at `bind_host` listens on: `bind_host`, or
+    127.0.0.1 for DOCKER_VM_HOST where docker runs in a virtual machine (it forwards that name to
+    this host's loopback)."""
+    return "127.0.0.1" if bind_host == DOCKER_VM_HOST and docker_in_vm() else bind_host
+
+
 class EndpointRelay:
     """Relays an agent's model requests to one fixed served endpoint.
 
@@ -3932,7 +3956,7 @@ class EndpointRelay:
             daemon_threads = True
             request_queue_size = 128
 
-        server = _Server((self.bind_host, 0), _Handler)
+        server = _Server((listen_host(self.bind_host), 0), _Handler)
         self._server = server
         self._port = server.server_address[1]
         self._thread = threading.Thread(target=server.serve_forever, name=self._name,

@@ -104,7 +104,7 @@ from .limit_plan import eval_limit_plan
 from .sampling import parse_shard, shard_select, stratified_sample
 from .sandbox import credential_free_env
 from .swebench_common import (
-    AGENT_INFRA, EndpointRelay, _reply_outcome, harness_errors_text, infra_required,
+    AGENT_INFRA, EndpointRelay, _reply_outcome, container_host, harness_errors_text, infra_required,
     empty_reply_class_reasons, mark_harness_error, record_harness_errors,
     relay_empty_reply_classes, relay_failure_reasons, scored_headline, withhold_on_error,
 )
@@ -529,7 +529,8 @@ def check_agent_v2_prerequisites(version: str) -> Tuple[bool, str]:
 
 def bridge_gateway() -> Tuple[Optional[str], str]:
     """(the IPv4 gateway of docker's default bridge network, "") or (None, why): the address a
-    2.x rollout container on AGENT_V2_NETWORK reaches this host at, where the relay listens."""
+    2.x rollout container on AGENT_V2_NETWORK reaches this host at, where the relay listens
+    (swebench_common.container_host: host.docker.internal on macOS)."""
     cmd = ["docker", "network", "inspect", AGENT_V2_NETWORK, "--format",
            "{{range .IPAM.Config}}{{.Gateway}} {{end}}"]
     try:
@@ -542,7 +543,7 @@ def bridge_gateway() -> Tuple[Optional[str], str]:
     for token in (r.stdout or "").split():
         try:
             if ipaddress.ip_address(token).version == 4:
-                return token, ""
+                return container_host(token), ""
         except ValueError:
             continue
     return None, f"docker's {AGENT_V2_NETWORK!r} network has no IPv4 gateway"

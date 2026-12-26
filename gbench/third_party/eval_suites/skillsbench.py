@@ -145,7 +145,7 @@ from .base import endpoint_api_key as _endpoint_api_key
 from .limit_plan import eval_limit_plan
 from .sampling import allocate_limit
 from .sandbox import credential_free_env
-from .swebench_common import EndpointRelay, infra_required
+from .swebench_common import EndpointRelay, container_host, infra_required
 
 logger = logging.getLogger(__name__)
 
@@ -454,7 +454,7 @@ def endpoint_key_source() -> Optional[str]:
 def relay_host() -> str:
     """Where the key relay listens: the address the task containers reach this host at,
     GBENCH_SKILLSBENCH_TASK_HOST, else Docker's default `bridge` network IPv4 gateway
-    (fallback 172.17.0.1)."""
+    (fallback 172.17.0.1), or host.docker.internal on macOS (swebench_common.container_host)."""
     explicit = (os.environ.get("GBENCH_SKILLSBENCH_TASK_HOST") or "").strip()
     if explicit:
         return explicit
@@ -466,10 +466,10 @@ def relay_host() -> str:
         if proc.returncode == 0:
             for word in (proc.stdout or "").split():
                 if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", word):
-                    return word
+                    return container_host(word)
     except (OSError, subprocess.TimeoutExpired):
         pass
-    return "172.17.0.1"
+    return container_host("172.17.0.1")
 
 
 def orchestrator_env() -> Dict[str, str]:

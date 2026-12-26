@@ -230,7 +230,7 @@ from .base import (ENDPOINT_FAILURE_KINDS, MODELS_NOT_SERVED_PREFIX, UNCAPPED_TI
                    search_cascade, search_cascade_source, secret_forms, secret_values, suite_env,
                    temperature_env_var)
 from .fc_common import BFCL_EVAL_COMMIT, BFCL_OFFICIAL_SAMPLING, eval_limit_plan
-from .swebench_common import infra_required
+from .swebench_common import infra_required, listen_host
 
 logger = logging.getLogger(__name__)
 
@@ -773,7 +773,7 @@ def _require_gateway_reachable(eval_name: str, docs_url: str) -> str:
             return gateway
     try:
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        listener.bind((gateway, 0))
+        listener.bind((listen_host(gateway), 0))
         listener.listen(8)
     except OSError as e:
         raise infra_required(

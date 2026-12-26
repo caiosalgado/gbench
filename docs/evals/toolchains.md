@@ -187,6 +187,25 @@ sandbox-exec -p '(version 1) (allow default) (deny network*)' /usr/bin/python3 -
 terminal, IDE or coding agent): Seatbelt cannot be nested, so the suites hard-error
 (infra_required) there. Run gBench from an unsandboxed shell.
 
+### macOS: relays and Docker
+
+On macOS Docker runs in a virtual machine (Docker Desktop, Colima, Podman), so a Docker network's
+gateway (usually `172.17.0.1`) is an address of that machine and nothing on the Mac can listen on
+it. Where a suite's guide says that gBench's relays listen on the bridge gateway, on macOS they
+listen on `127.0.0.1` and the containers get `host.docker.internal`, which these runtimes forward to
+the Mac's loopback. There is nothing to set.
+
+Colima shares only your home directory with its machine, and gBench mounts temporary directories
+into the containers. Point `TMPDIR` at a directory under your home before a run (for example
+`mkdir -p ~/.cache/gbench-tmp && export TMPDIR=~/.cache/gbench-tmp`), or the containers see them
+empty.
+
+This does not cover a container on `--network host` that reaches gBench's relay at `127.0.0.1`: there
+the host network is the virtual machine's. The model relay works that way in the Harbor suites
+(`terminal_bench`, `terminal_bench_4`, `terminal_bench_science`, `deepswe`, `chartography`,
+`complex_constraints`, `swe_atlas_qna`) and in `multi_swe_bench`, `swe_bench_live`, `swe_lancer` and
+`ui_control_osworld`; `wildclawbench` has such a relay too.
+
 ## Cloud VMs: the metadata server
 
 On a cloud VM (a GCE VM, for example) the metadata server at `169.254.169.254` hands the VM's

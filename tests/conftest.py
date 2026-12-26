@@ -116,6 +116,15 @@ def _isolate_eval_run_state():
 
 
 @pytest.fixture(autouse=True)
+def _docker_on_this_host(monkeypatch):
+    """The unit tests fake docker with its networks on this host (gateway 172.17.0.1), so they see
+    that on macOS too, where docker runs in a virtual machine (swebench_common.docker_in_vm).
+    tests/test_relay_docker_vm.py covers the virtual machine."""
+    from gbench.runners.eval_suites import swebench_common
+    monkeypatch.setattr(swebench_common, "docker_in_vm", lambda: False)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_gbench_cache(tmp_path_factory, monkeypatch):
     """GBENCH_CACHE_DIR points at a fresh temporary directory for each test.
 

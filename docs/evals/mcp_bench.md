@@ -240,7 +240,9 @@ names another docker network, `host` included). A model endpoint on this host (`
 `localhost`, `0.0.0.0`) is reached at that network's gateway (`172.17.0.1` on the default bridge,
 the gateway `docker network inspect` reports for another network), so the served model must listen
 on that address too (vLLM's `vllm serve` listens on every interface unless `--host` says
-otherwise); a remote endpoint is used as given. The judge's Gemini relay listens on the same
+otherwise). On macOS the container reaches it at `host.docker.internal` instead, and a model on
+`127.0.0.1` is enough (see [toolchains](toolchains.md#macos-relays-and-docker)). A remote endpoint is
+used as given. The judge's Gemini relay listens on the same
 gateway. The result records the network in `docker_network`.
 
 The model under test drives tools that run commands on targets it names (the OSINT Intelligence

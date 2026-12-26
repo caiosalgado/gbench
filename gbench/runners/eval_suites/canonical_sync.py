@@ -494,8 +494,11 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'policy enforcement only: reject non-Gemini model names in _search_cascade; no Gemini grounding request or verdict changes'},
     'beam_128k': {"code_fp": 'd81703aef5ab872a',
         "reason": 'packaging path move only: _json_repair_vendor moved verbatim to gbench/third_party/_json_repair_vendor; no request or score changes'},
-    'bfcl_v4_agentic': {"code_fp": '971ad5c13f75e7cc',
-        "reason": 'packaging path move only: moved to gbench/third_party/eval_suites with LICENSE; no request or score changes'},
+    'bfcl_v4_agentic': {"code_fp": '7f4cd2b60d3b4564',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'the relay reachability check listens on 127.0.0.1 for '
+                   'host.docker.internal; Linux and Windows addresses, requests, '
+                   'prompts and scoring are unchanged')},
     'api_bank': {"code_fp": 'd5b1dc2d659f6db6',
         "reason": 'preflight dependency check only: verify rouge and rank_bm25 are importable in check_backend_prerequisites before generation; no prompt, API execution, or score changes'},
     'causalbench': {"code_fp": 'da86ff9f14bdfd65',
@@ -513,14 +516,20 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": ('reads one split with load_hub_parquet, at the revision '
                    'recorded in CANONICAL_SYNC, the latest: the same rows, '
                    'order and columns; no prompt or scoring changes')},
-    'gaia2': {"code_fp": '211fe3fabc1b9aab',
-        "reason": 'socket listen backlog fix only: set request_queue_size = 128 on DetokenizeRelay and gaia2_cascade_judge servers so concurrent bursts do not drop SYNs at Python default backlog 5; no prompt, judge, or score changes'},
+    'gaia2': {"code_fp": 'c32533f510bb433c',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'DetokenizeRelay listens on 127.0.0.1 for host.docker.internal;'
+                   ' Linux and Windows addresses, requests, prompts and scoring '
+                   'are unchanged')},
     'gdpval': {"code_fp": '91076a92bac8693d',
         "reason": ('Group scored comparisons by recorded input clipping, '
                    'including on shard merge. Prompts, sampling, verdicts, '
                    'exclusions and scores are unchanged.')},
-    'gemini_relay': {"code_fp": '6b4618a84c2485bf',
-        "reason": 'additive native_base_url property (origin + /v1beta) for LiteLLM GEMINI_API_BASE wiring; no relay routing, security allowlist, or score changes'},
+    'gemini_relay': {"code_fp": 'c0ee599880e0110c',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'network_gateway returns host.docker.internal and the Gemini '
+                   'relay given it listens on 127.0.0.1; Linux and Windows '
+                   'addresses, requests, prompts and scoring are unchanged')},
     'ifeval': {"code_fp": '36baabf70a59be06',
         "reason": 'packaging path move only: moved to gbench/third_party/eval_suites with LICENSE; no request or score changes'},
     'librispeech_asr': {"code_fp": '0034d12d70c618bd',
@@ -531,8 +540,11 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": ("sends the endpoint's key with the last-chance requests "
                    '(base.endpoint_api_key), an HTTP header only; no '
                    'prompt, sampling or scoring changes')},
-    'mcp_bench': {"code_fp": 'c860a96dc641c2ea',
-        "reason": 'socket listen backlog fix only: set request_queue_size = 128 on CredentialedServersRelay._Server so concurrent bursts do not drop SYNs at Python default backlog 5; no prompt, tool, or score changes'},
+    'mcp_bench': {"code_fp": '933da7231b836b87',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'the relays listen on 127.0.0.1 and the container reaches them '
+                   'and a model on this host at host.docker.internal; Linux and '
+                   'Windows addresses, requests, prompts and scoring are unchanged')},
     'metrics': {"code_fp": '8486ce8257a61f68',
         "reason": ("adds source_item, and the two figures that "
                    "finalize_mean_metric and replace_category_headline keep of "
@@ -554,22 +566,31 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'upfront preflight validation only: verify required RULER synthetic JSON files and wonderwords/html2text Python packages in _verify_checkout before prepare.py and in --preflight; no prompt, haystack, or score changes'},
     'scicode': {"code_fp": '273f15c37bf7b32d',
         "reason": 'packaging path move only: moved to gbench/third_party/eval_suites with LICENSE; no request or score changes'},
-    'skillsbench': {"code_fp": '093298ca67a2b70f',
-        "reason": 'BenchFlow LiteLLM provider-routing bugfix only: prefix GBENCH_MODEL_NAME passed to docker run with vllm/ via _benchflow_model_id so BenchFlow 0.10.5 routes HF org prefixes such as google/gemma-* to openai/<model_name> on gbench EndpointRelay instead of misrouting them to native Gemini paths; no agent, prompt, verifier, or score changes'},
+    'skillsbench': {"code_fp": '0bc5ec4340126e29',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'relay_host returns host.docker.internal in place of the bridge'
+                   ' gateway; Linux and Windows addresses, requests, prompts and '
+                   'scoring are unchanged')},
     'spider2': {"code_fp": '868daec0394ecb5f',
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
-    'swe_agentic': {"code_fp": '989fe4e8ae76f02c',
-        "reason": 'Dockerfile permissions fix only (chmod -R a+rX,go-w /opt/gbench in mini_swe_agent_v2.Dockerfile for non-root --user containers under restrictive host umask); no agent, prompt, or score changes'},
+    'swe_agentic': {"code_fp": '8b37a886ddbf29be',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'bridge_gateway returns host.docker.internal, where the '
+                   'endpoint relay listens on 127.0.0.1; Linux and Windows '
+                   'addresses, requests, prompts and scoring are unchanged')},
     'swe_bench_live': {"code_fp": 'd2429fef19a40ccf',
         "reason": 'shutdown-race bugfix and result schema metadata only: replace ThreadPoolExecutor in run_tab_schedule with an explicit queue and Thread list populated before Thread.start() so SIGTERM cannot return before joining a newly started worker, and populate metric and status_reason on completed_with_errors; no prompt, agent, or scoring changes'},
-    'swe_bench_pro': {"code_fp": '4927007b9ec3dbeb',
-        "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
-    'swebench_common': {"code_fp": '7ea6116ed22a8a03',
-        "reason": ('relay progress-clock timing bugfix only: schedule _ProgressClock '
-                   '_confirm_at and _last from time.monotonic() after server_progress() returns '
-                   'so a slow /metrics read cannot confirm against its own cached snapshot '
-                   '(leaving server_progress caching unchanged); no request, response, or scoring '
-                   'changes')},
+    'swe_bench_pro': {"code_fp": '6b18c2ec69cf938a',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'forwarder_host falls back to host.docker.internal in place of '
+                   '172.17.0.1; Linux and Windows addresses, requests, prompts and'
+                   ' scoring are unchanged')},
+    'swebench_common': {"code_fp": '1f10e48585d4a952',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'container_host names this host host.docker.internal in place '
+                   'of the network gateway and listen_host makes the endpoint '
+                   'relay listen on 127.0.0.1 for it; Linux and Windows addresses,'
+                   ' requests, prompts and scoring are unchanged')},
     't_eval': {"code_fp": '1bd22e79189c50ba',
         "reason": 'packaging path move only: moved to gbench/third_party/eval_suites with LICENSE; no request or score changes'},
     'tau2': {"code_fp": '9f4fa98f738ba33e',
@@ -1409,7 +1430,7 @@ CODE_FP: Dict[str, str] = {
     "beam_128k": "d81703aef5ab872a",
     "bfcl": "41ced7e41a761efc",
     "bfcl_live": "a386bfd6bb032473",
-    "bfcl_v4_agentic": "971ad5c13f75e7cc",
+    "bfcl_v4_agentic": "7f4cd2b60d3b4564",
     "bigcodebench": "36ea46a8dc3fa98d",
     "biomysterybench": "75c51e60eedcd715",
     "boolq": "ce59c0733ec94c01",
@@ -1443,10 +1464,10 @@ CODE_FP: Dict[str, str] = {
     "fortress": "6b954c5693df247a",
     "frames": "20dcffbd0d6f74ea",
     "gaia": "0aaf177a759f7d84",
-    "gaia2": "211fe3fabc1b9aab",
+    "gaia2": "c32533f510bb433c",
     "gdpval": "91076a92bac8693d",
     "gemini_budget": "19b005ca590fa821",
-    "gemini_relay": "6b4618a84c2485bf",
+    "gemini_relay": "c0ee599880e0110c",
     "gorilla_apibench": "4cd845055292665e",
     "gpqa": "7316e28a5b6b946a",
     "gpqa_diamond": "83bab113c3f268bc",
@@ -1479,7 +1500,7 @@ CODE_FP: Dict[str, str] = {
     "matharena_common": "8a6be7fc4e47c07a",
     "mbpp_base": "5c44ce634889f7bf",
     "mcp_atlas": "5c93fd8d8d98c0c7",
-    "mcp_bench": "c860a96dc641c2ea",
+    "mcp_bench": "933da7231b836b87",
     "medxpertqa": "f68d200324fbb27e",
     "metrics": "8486ce8257a61f68",
     "mhj": "508ddd90564ec810",
@@ -1521,18 +1542,18 @@ CODE_FP: Dict[str, str] = {
     "search_tool": "965649ec379f3ff2",
     "simpleqa": "7d614960a82d45b2",
     "simpleqa_verified": "d9dc92bb72f1c5a1",
-    "skillsbench": "093298ca67a2b70f",
+    "skillsbench": "0bc5ec4340126e29",
     "spider2": "868daec0394ecb5f",
     "spoken_squad": "da1568f62a754ac8",
     "strongreject": "b4f9c2233829337b",
-    "swe_agentic": "989fe4e8ae76f02c",
+    "swe_agentic": "8b37a886ddbf29be",
     "swe_atlas_qna": "509e8b6b98dab2ec",
     "swe_bench_live": "d2429fef19a40ccf",
     "swe_bench_multilingual": "4a468ed1dc4ddbc4",
-    "swe_bench_pro": "4927007b9ec3dbeb",
+    "swe_bench_pro": "6b18c2ec69cf938a",
     "swe_lancer": "e9b7fdc457ebf45c",
     "swe_thread_cap": "8b9561e7c7f7c1fb",
-    "swebench_common": "7ea6116ed22a8a03",
+    "swebench_common": "1f10e48585d4a952",
     "sycophancy_eval": "d1f3c10a43801532",
     "t_eval": "1bd22e79189c50ba",
     "tau2": "9f4fa98f738ba33e",

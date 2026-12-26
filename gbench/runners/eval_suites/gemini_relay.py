@@ -46,7 +46,8 @@ GeminiRelay(eval_name, bind_host, *, docs_url=None, port=0, openai_calls=OPENAI_
             native_methods=NATIVE_METHODS, native_models=None,
             rejections_are_harness_errors=True, timeout_s=600.0, name="gemini-relay")
 
-* `bind_host` is an IP address (or "localhost"); an unspecified address (0.0.0.0, ::) is
+* `bind_host` is an IP address (or "localhost", or network_gateway's host.docker.internal on
+  macOS); an unspecified address (0.0.0.0, ::) is
   refused, so the relay never listens on every interface. `port` 0 picks a free port.
 * The constructor raises infra_required (swebench_common.infra_required) when no Gemini key is
   configured (base.gemini_api_keys: GEMINI_API_KEYS, else GEMINI_API_KEY, a list is rotated)
@@ -93,8 +94,10 @@ GeminiRelay(eval_name, bind_host, *, docs_url=None, port=0, openai_calls=OPENAI_
   harness errors.
 
 network_gateway(eval_name, network, docs_url=None) is the IPv4 gateway of a docker network
-(`docker network inspect`), the address a container on it reaches the host at; infra_required
-when docker cannot name one. For the host network use "127.0.0.1".
+(`docker network inspect`), the address a container on it reaches the host at; on macOS, where
+docker runs in a virtual machine, it is host.docker.internal, and a relay given it listens on
+127.0.0.1 (swebench_common.container_host, listen_host). infra_required when docker cannot name a
+gateway. For the host network use "127.0.0.1".
 
 search_tool honours GBENCH_GEMINI_RELAY_URL: with it set and every configured key a
 placeholder, its grounding requests go to <relay>/v1beta/models/<model>:generateContent.
@@ -179,9 +182,10 @@ def _check_bind_host(bind_host: str) -> str:
 
 
 def network_gateway(eval_name: str, network: str, docs_url: Optional[str] = None) -> str:
-    """The IPv4 gateway of the docker network `network` (the host's address on it), or
-    infra_required when docker cannot name one."""
-    from .swebench_common import infra_required
+    """The host a container on the docker network `network` reaches this host at: its IPv4
+    gateway (swebench_common.container_host: host.docker.internal on macOS), or infra_required
+    when docker cannot name one."""
+    from .swebench_common import container_host, infra_required
     docs_url = docs_url or f"docs/evals/{eval_name}.md"
     net = (network or "").strip() or "bridge"
     try:
@@ -204,7 +208,7 @@ def network_gateway(eval_name: str, network: str, docs_url: Optional[str] = None
         raise infra_required(eval_name, f"the docker network {net!r} has no IPv4 gateway "
                              "(`docker network inspect` names none), so its containers cannot "
                              "reach the Gemini relay gbench runs on this host.", docs_url)
-    return gateways[0]
+    return container_host(gateways[0])
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -255,10 +259,11 @@ class GeminiRelay:
                  rejections_are_harness_errors: bool = True, timeout_s: float = 600.0,
                  name: str = "gemini-relay"):
         from . import base
-        from .swebench_common import infra_required
+        from .swebench_common import infra_required, listen_host
         self.eval_name = eval_name
         self._docs_url = docs_url or f"docs/evals/{eval_name}.md"
-        self.bind_host = _check_bind_host(bind_host)
+        self.bind_host = (bind_host or "").strip()
+        self._listen_host = _check_bind_host(listen_host(self.bind_host))
         keys = base.gemini_api_keys()
         if not keys:
             raise infra_required(eval_name, "GEMINI_API_KEY (or GEMINI_API_KEYS) is unset, and "
@@ -330,7 +335,7 @@ class GeminiRelay:
     def start(self) -> "GeminiRelay":
         from .swebench_common import infra_required
         try:
-            server = _Server((self.bind_host, self._port), _Handler)
+            server = _Server((self._listen_host, self._port), _Handler)
         except OSError as exc:
             raise infra_required(self.eval_name, f"the Gemini relay could not listen on "
                                  f"{self.bind_host}:{self._port or 'a free port'} "

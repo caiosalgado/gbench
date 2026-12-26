@@ -187,7 +187,7 @@ import urllib.request  # noqa: F401
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import container_guard, gemini_relay
-from .swebench_common import EndpointRelay, infra_required
+from .swebench_common import EndpointRelay, infra_required, listen_host
 
 logger = logging.getLogger(__name__)
 
@@ -470,7 +470,7 @@ class DetokenizeRelay:
             allow_reuse_address = True
             request_queue_size = 128
 
-        self._server = _Server((self.bind_host, 0), Handler)
+        self._server = _Server((listen_host(self.bind_host), 0), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever, name=self.name,
                                         daemon=True)
         self._thread.start()

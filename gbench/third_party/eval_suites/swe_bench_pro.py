@@ -121,7 +121,8 @@ from .limit_plan import eval_limit_plan
 from .sampling import stratified_sample
 from . import swe_agentic, swebench_common
 from .swebench_common import (
-    AGENT_INFRA, EndpointRelay, harness_errors_text, infra_required, mark_harness_error,
+    AGENT_INFRA, EndpointRelay, container_host, harness_errors_text, infra_required,
+    mark_harness_error,
     prereqs_path, record_harness_errors, scored_headline, trace_patch, withhold_on_error,
 )
 #: Harness-error kind of a task whose re-grade gave no verdict on its patch (regrade_verdict).
@@ -413,12 +414,13 @@ class KeyForwarder(EndpointRelay):
 def forwarder_host() -> str:
     """The host address the task sandboxes reach the gbench host at (the forwarder listens
     there): GBENCH_SWE_BENCH_PRO_TASK_HOST when set, else docker's default bridge gateway
-    (queried via swe_agentic.bridge_gateway), falling back to 172.17.0.1."""
+    (queried via swe_agentic.bridge_gateway), falling back to 172.17.0.1, or
+    host.docker.internal on macOS (swebench_common.container_host)."""
     explicit = (os.environ.get("GBENCH_SWE_BENCH_PRO_TASK_HOST") or "").strip()
     if explicit:
         return explicit
     gateway, _ = swe_agentic.bridge_gateway()
-    return gateway or "172.17.0.1"
+    return gateway or container_host("172.17.0.1")
 
 
 def _orchestrator_cmd(workdir: str, name: str, harbor_args: List[str]) -> List[str]:
