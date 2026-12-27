@@ -90,7 +90,7 @@ function renderStatusBadgeCell(runId: string, label: string, title: string) {
   return (
     <td key={runId} className="py-2 px-3 text-right">
       <span
-        className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--rose-soft)] text-[var(--rose)]"
+        className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--rose-soft)] text-[var(--rose)] whitespace-nowrap"
         title={title}
       >
         {label}
@@ -390,11 +390,11 @@ export function CompareView({
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0 max-w-full flex-wrap">
             <select
               value={candidateId}
               onChange={(e) => setCandidateId(e.target.value)}
-              className="input-instrument px-2.5 py-1.5 rounded text-xs font-mono max-w-xs"
+              className="input-instrument px-2.5 py-1.5 rounded text-xs font-mono max-w-xs min-w-0 flex-1"
             >
               <option value="">Add run to compare…</option>
               {availableRuns
@@ -480,21 +480,21 @@ export function CompareView({
               <div className="flex items-center gap-2 text-xs font-semibold">
                 {isLikeForLike ? (
                   <>
-                    <CheckCircle2 className="w-4 h-4 text-[var(--emerald)]" />
+                    <CheckCircle2 className="w-4 h-4 text-[var(--emerald)] shrink-0" />
                     <span className="text-[var(--emerald)]">
                       Like-for-Like Match Confirmed
                     </span>
                   </>
                 ) : hasDivergence ? (
                   <>
-                    <AlertTriangle className="w-4 h-4 text-[var(--amber)]" />
+                    <AlertTriangle className="w-4 h-4 text-[var(--amber)] shrink-0" />
                     <span className="text-[var(--amber)]">
                       Configuration Divergence Detected — Not Strictly Comparable
                     </span>
                   </>
                 ) : (
                   <>
-                    <Info className="w-4 h-4 text-[var(--ink-secondary)]" />
+                    <Info className="w-4 h-4 text-[var(--ink-secondary)] shrink-0" />
                     <span className="text-[var(--ink-primary)]">
                       Provenance Incomplete / Single Run
                     </span>
@@ -502,7 +502,7 @@ export function CompareView({
                 )}
               </div>
 
-              <div className="text-[11px] font-mono text-[var(--ink-primary)]">
+              <div className="text-[11px] font-mono text-[var(--ink-primary)] min-w-0 break-all">
                 Scaffolds:{' '}
                 {data.scaffold_ids.length > 0 ? data.scaffold_ids.join(', ') : '—'}
               </div>
@@ -525,7 +525,7 @@ export function CompareView({
                     className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold ${
                       key === 'scaffold_id'
                         ? 'bg-[var(--rose-soft)] text-[var(--rose)] border border-[var(--rose)]/40'
-                        : 'bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber)]/40'
+                        : 'bg-[var(--bg-surface)] text-[var(--amber)] border border-[var(--amber)]/30'
                     }`}
                   >
                     {key}
@@ -547,12 +547,12 @@ export function CompareView({
                       key={`${diff.pillar}-${idx}`}
                       className="panel-inset rounded p-2.5 text-[11px] font-mono space-y-1.5"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                         <span className="font-semibold text-[var(--ink-primary)]">
                           {diff.pillar || 'unknown'}
                         </span>
                         {idEntries.length > 0 && (
-                          <span className="text-[10px] text-[var(--ink-secondary)]">
+                          <span className="text-[10px] text-[var(--ink-secondary)] min-w-0 max-w-full break-all">
                             {idEntries
                               .map(([rid, sid]) => `${rid}: ${sid ?? 'none'}`)
                               .join(' · ')}
@@ -569,13 +569,13 @@ export function CompareView({
                             return (
                               <div
                                 key={field}
-                                className="flex flex-wrap items-baseline gap-1.5 text-[10px]"
+                                className="flex flex-wrap items-baseline gap-1.5 text-[10px] min-w-0"
                               >
                                 <span className="font-semibold text-[var(--amber)]">
                                   {field}:
                                 </span>
                                 {showAllRuns && byRun ? (
-                                  <span className="text-[var(--ink-primary)]">
+                                  <span className="text-[var(--ink-primary)] min-w-0 max-w-full break-all">
                                     {runs
                                       .map((runItem) => {
                                         const hasVal = Object.prototype.hasOwnProperty.call(
@@ -591,13 +591,13 @@ export function CompareView({
                                   </span>
                                 ) : (
                                   <>
-                                    <span className="text-[var(--ink-secondary)]">
+                                    <span className="text-[var(--ink-secondary)] min-w-0 max-w-full break-all">
                                       {vals?.baseline === undefined
                                         ? '—'
                                         : JSON.stringify(vals.baseline)}
                                     </span>
                                     <span className="text-[var(--ink-muted)]">→</span>
-                                    <span className="text-[var(--ink-primary)]">
+                                    <span className="text-[var(--ink-primary)] min-w-0 max-w-full break-all">
                                       {vals?.candidate === undefined
                                         ? '—'
                                         : JSON.stringify(vals.candidate)}
@@ -628,7 +628,7 @@ export function CompareView({
                       className="panel-inset rounded p-2.5 text-[11px] font-mono space-y-1.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-[var(--ink-primary)]">
+                        <span className="font-semibold text-[var(--ink-primary)] min-w-0 break-words">
                           {title}
                           {fdiff.model
                             ? ` · ${fdiff.model}${fdiff.format ? ` (${fdiff.format})` : ''}`
@@ -647,11 +647,9 @@ export function CompareView({
                             return (
                               <span
                                 key={runItem.run_id}
-                                className={`px-1.5 py-0.5 rounded ${cls}`}
+                                className={`px-1.5 py-0.5 rounded max-w-full break-all ${cls}`}
                                 title={
-                                  failInfo?.error ??
-                                  failInfo?.skip_reason ??
-                                  undefined
+                                  failInfo ? failureReasonText(failInfo) : undefined
                                 }
                               >
                                 {runItem.run_id}: {st}
@@ -661,15 +659,16 @@ export function CompareView({
                         </div>
                       </div>
                       {Object.entries(fdiff.failures ?? {}).map(([rid, info]) => {
+                        const showFormat = info.format && (!fdiff.model || info.format !== fdiff.format);
                         const subjLabel =
-                          info.model && info.model !== fdiff.model
+                          info.model && (info.model !== fdiff.model || showFormat)
                             ? `${info.model}${info.format ? ` (${info.format})` : ''} · `
-                            : '';
+                            : showFormat ? `${info.format} · ` : '';
                         const detailText = failureReasonText(info);
                         return (
                           <div
                             key={rid}
-                            className="text-[10px] text-[var(--rose)] truncate"
+                            className="text-[10px] text-[var(--rose)] whitespace-pre-wrap break-words"
                             title={detailText}
                           >
                             {rid} ({info.failure_kind ?? info.status ?? 'error'}):{' '}
@@ -714,9 +713,18 @@ export function CompareView({
                       >
                         <td className="py-2 px-3 font-semibold">{r.run_id}</td>
                         <td className="py-2 px-2">{r.models.join(', ') || '—'}</td>
-                        <td className="py-2 px-2">{r.gbench_commit ?? '—'}</td>
-                        <td className="py-2 px-2">{String(scaff)}</td>
-                        <td className="py-2 px-2 text-[11px] text-[var(--ink-secondary)]">
+                        <td className="py-2 px-2" title={r.gbench_commit ?? undefined}>
+                          {r.gbench_commit ? r.gbench_commit.slice(0, 8) : '—'}
+                        </td>
+                        <td className="py-2 px-2">
+                          <div
+                            className="max-w-[180px] truncate"
+                            title={scaff !== '—' ? String(scaff) : undefined}
+                          >
+                            {String(scaff)}
+                          </div>
+                        </td>
+                        <td className="py-2 px-2 text-[11px] text-[var(--ink-secondary)] max-w-md break-all">
                           {shape ? JSON.stringify(shape) : '—'}
                         </td>
                       </tr>
@@ -737,9 +745,9 @@ export function CompareView({
                 <table className="w-full text-xs border-collapse font-mono">
                   <thead>
                     <tr className="border-b border-[var(--border-hairline)] text-[10px] uppercase text-[var(--ink-secondary)] bg-[var(--bg-elevated)]/40">
-                      <th className="text-left py-2 px-3">Suite / Model / Thinking</th>
+                      <th className="text-left py-2 px-3 min-w-[200px]">Suite / Model / Thinking</th>
                       {runs.map((r, i) => (
-                        <th key={r.run_id} className="text-right py-2 px-3">
+                        <th key={r.run_id} className="text-right py-2 px-3 min-w-[120px] whitespace-nowrap">
                           #{i + 1} {r.run_id}
                         </th>
                       ))}
@@ -759,7 +767,7 @@ export function CompareView({
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-semibold">{row.evalName}</span>
                               <span
-                                className={`px-1.5 py-0.2 rounded text-[9px] ${
+                                className={`px-1.5 py-0.5 rounded text-[10px] ${
                                   row.thinking
                                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                                     : 'panel-inset text-[var(--ink-secondary)]'
@@ -801,7 +809,7 @@ export function CompareView({
                             const delta =
                               idx > 0 && baseAcc !== null ? rec.accuracy - baseAcc : null;
                             return (
-                              <td key={r.run_id} className="py-2 px-3 text-right">
+                              <td key={r.run_id} className="py-2 px-3 text-right whitespace-nowrap">
                                 <span>{formatEvalScore(rec)}</span>
                                 {delta !== null && (
                                   <span
@@ -835,9 +843,9 @@ export function CompareView({
                     <table className="w-full text-xs border-collapse font-mono">
                       <thead>
                         <tr className="border-b border-[var(--border-hairline)] text-[10px] uppercase text-[var(--ink-secondary)] bg-[var(--bg-elevated)]/40">
-                          <th className="text-left py-2 px-3">Configuration</th>
+                          <th className="text-left py-2 px-3 min-w-[200px]">Configuration</th>
                           {runs.map((r, i) => (
-                            <th key={r.run_id} className="text-right py-2 px-3">
+                            <th key={r.run_id} className="text-right py-2 px-3 min-w-[120px] whitespace-nowrap">
                               #{i + 1} {r.run_id}
                             </th>
                           ))}
@@ -890,7 +898,7 @@ export function CompareView({
                                     : null;
                                 return (
                                   <td key={r.run_id} className="py-2 px-3 text-right">
-                                    <div>
+                                    <div className="whitespace-nowrap">
                                       {tps !== null ? `${tps.toFixed(1)} tok/s` : '—'}
                                       {deltaTps !== null && (
                                         <span
@@ -907,7 +915,7 @@ export function CompareView({
                                         </span>
                                       )}
                                     </div>
-                                    <div className="text-[10px] text-[var(--ink-secondary)]">
+                                    <div className="text-[10px] text-[var(--ink-secondary)] whitespace-nowrap">
                                       TTFT {ttft !== null ? `${ttft.toFixed(1)}ms` : '—'} ·
                                       TPOT {tpot !== null ? `${tpot.toFixed(1)}ms` : '—'}
                                     </div>
@@ -933,9 +941,9 @@ export function CompareView({
                     <table className="w-full text-xs border-collapse font-mono">
                       <thead>
                         <tr className="border-b border-[var(--border-hairline)] text-[10px] uppercase text-[var(--ink-secondary)] bg-[var(--bg-elevated)]/40">
-                          <th className="text-left py-2 px-3">Stress Sweep</th>
+                          <th className="text-left py-2 px-3 min-w-[200px]">Stress Sweep</th>
                           {runs.map((r, i) => (
-                            <th key={r.run_id} className="text-right py-2 px-3">
+                            <th key={r.run_id} className="text-right py-2 px-3 min-w-[120px] whitespace-nowrap">
                               #{i + 1} {r.run_id}
                             </th>
                           ))}
@@ -991,7 +999,7 @@ export function CompareView({
                                 const certLabel = stressCertLabel(rec);
                                 return (
                                   <td key={r.run_id} className="py-2 px-3 text-right">
-                                    <div>
+                                    <div className="whitespace-nowrap">
                                       {qps !== null ? `${qps.toFixed(2)} req/s` : '—'}
                                       {deltaQps !== null && (
                                         <span
@@ -1008,7 +1016,7 @@ export function CompareView({
                                         </span>
                                       )}
                                     </div>
-                                    <div className="text-[10px] text-[var(--ink-secondary)]">
+                                    <div className="text-[10px] text-[var(--ink-secondary)] whitespace-nowrap">
                                       {certLabel}
                                       {typeof rec.p99_ttft_ms === 'number' &&
                                         ` · TTFT99 ${rec.p99_ttft_ms.toFixed(0)}ms`}
@@ -1027,17 +1035,17 @@ export function CompareView({
 
               {/* SpecDec / MTP Speedup & Acceptance Comparison */}
               {hasSpecdec && (
-                <div className="panel-surface rounded-md p-4 space-y-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider">
+                <div className="panel-surface rounded-md overflow-hidden">
+                  <h2 className="px-4 py-2.5 border-b border-[var(--border-hairline)] text-xs font-semibold uppercase tracking-wider">
                     Speculative Decoding &amp; MTP Comparison
                   </h2>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs font-mono">
+                    <table className="w-full text-xs border-collapse font-mono">
                       <thead>
-                        <tr className="text-left text-[var(--ink-secondary)] border-b border-[var(--border-hairline)]">
-                          <th className="py-1.5 pr-3">Metric</th>
+                        <tr className="border-b border-[var(--border-hairline)] text-[10px] uppercase text-[var(--ink-secondary)] bg-[var(--bg-elevated)]/40">
+                          <th className="text-left py-2 px-3 min-w-[200px]">Metric</th>
                           {runs.map((r, i) => (
-                            <th key={r.run_id} className="py-1.5 px-3 text-right">
+                            <th key={r.run_id} className="py-2 px-3 text-right min-w-[120px] whitespace-nowrap">
                               {i === 0 ? 'Baseline: ' : ''}
                               {r.run_id}
                             </th>
@@ -1113,7 +1121,7 @@ export function CompareView({
                                 key={`${key}-tok`}
                                 className="border-b border-[var(--border-hairline)]/40"
                               >
-                                <td className="py-2 pr-3 text-[var(--ink-secondary)]">
+                                <td className="py-2 px-3 text-[var(--ink-secondary)]">
                                   {prefix}Output tok/s (Speedup)
                                 </td>
                                 {byRun.map((m, idx) => {
@@ -1127,8 +1135,8 @@ export function CompareView({
                                       ? tok / baseTok
                                       : null;
                                   return (
-                                    <td key={runs[idx].run_id} className="py-2 px-3 text-right">
-                                      {tok !== null ? `${tok.toFixed(2)} tok/s` : '-'}
+                                    <td key={runs[idx].run_id} className="py-2 px-3 text-right whitespace-nowrap">
+                                      {tok !== null ? `${tok.toFixed(2)} tok/s` : '—'}
                                       {ratio !== null && (
                                         <span
                                           className={`ml-1.5 text-[10px] ${
@@ -1148,7 +1156,7 @@ export function CompareView({
                                 key={`${key}-tau`}
                                 className="border-b border-[var(--border-hairline)]/40"
                               >
-                                <td className="py-2 pr-3 text-[var(--ink-secondary)]">
+                                <td className="py-2 px-3 text-[var(--ink-secondary)]">
                                   {prefix}Mean tau (tok/step)
                                 </td>
                                 {byRun.map((m, idx) => {
@@ -1162,8 +1170,8 @@ export function CompareView({
                                       ? tau - baseTau
                                       : null;
                                   return (
-                                    <td key={runs[idx].run_id} className="py-2 px-3 text-right">
-                                      {tau !== null ? tau.toFixed(3) : '-'}
+                                    <td key={runs[idx].run_id} className="py-2 px-3 text-right whitespace-nowrap">
+                                      {tau !== null ? tau.toFixed(3) : '—'}
                                       {dTau !== null && (
                                         <span className="ml-1.5 text-[10px] text-[var(--ink-secondary)]">
                                           ({dTau >= 0 ? '+' : ''}
@@ -1178,7 +1186,7 @@ export function CompareView({
                                 key={`${key}-acc`}
                                 className="border-b border-[var(--border-hairline)]/40"
                               >
-                                <td className="py-2 pr-3 text-[var(--ink-secondary)]">
+                                <td className="py-2 px-3 text-[var(--ink-secondary)]">
                                   {prefix}Draft Acceptance Rate
                                 </td>
                                 {byRun.map((m, idx) => {
@@ -1188,8 +1196,8 @@ export function CompareView({
                                       ? ov.draft_acceptance_rate_pct
                                       : null;
                                   return (
-                                    <td key={runs[idx].run_id} className="py-2 px-3 text-right">
-                                      {acc !== null ? `${acc.toFixed(1)}%` : '-'}
+                                    <td key={runs[idx].run_id} className="py-2 px-3 text-right whitespace-nowrap">
+                                      {acc !== null ? `${acc.toFixed(1)}%` : '—'}
                                     </td>
                                   );
                                 })}

@@ -123,8 +123,10 @@ difference B-A with a 95% interval, the questions B wins, loses and ties, a p-va
   Diamond ask each question in several option orders, each a sample of its own: those copies pair
   by source question, repeat and option order, and are averaged the same way.
 - **Test.** When every question scores 0 or 1: the exact two-sided McNemar test with the
-  Bonett-Price interval. Otherwise: a sign-flip test and a bootstrap interval over questions (10,000
-  seeded draws each; no interval when every question differs by the same amount). p-values are
+  Bonett-Price interval. Otherwise: a finite-sample bounded-mean betting test with an inverted
+  95% interval. This assumes independent question-level differences in [-1,1] with a common
+  conditional mean, not symmetric differences. A fixed interior stake of 0.9 avoids
+  zero-valued endpoint factors; the test can be conservative. p-values are
   Holm-adjusted over the suites compared (`p Holm`); intervals are not adjusted. A verdict of
   `higher` needs an adjusted p below 0.05, and an interval, where there is one, without 0.
 - **Unscored and lost samples** count as 0 and are counted (`unscored_*`, `missing_*`). A saved
@@ -138,8 +140,10 @@ difference B-A with a 95% interval, the questions B wins, loses and ties, a p-va
   part of the scaffold); different questions; a single shard; a failed or smoke result; a suite
   whose headline is lower-is-better (word error rate, bits per byte); a suite that saves no traces
   or no `sample_key` in them (for example `gaia2`, `tau2`, `tau3`, `mcp_bench`, `toolbench`,
-  `wildclawbench`). Merged shards record no single `scaffold_id`, so a merged run is not
-  comparable yet.
+  `wildclawbench`).
+- **Merged runs.** When `--merge` saves a separate `scaffold_id` for each shard, both runs must
+  record the same number of shards and matching ids for every shard from `1/N` to `N/N`.
+  An endpoint change that gives a shard a different id prevents comparison in this case.
 
 `no clear difference` does not show that two runs are equal; the interval says how large a
 difference the data still allow.

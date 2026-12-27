@@ -786,7 +786,7 @@ export function RunDetailView({
           <button
             type="button"
             onClick={() => onCompare(detail.run_id)}
-            className="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--accent)] text-slate-950 hover:bg-[var(--accent-hover)] inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <GitCompare className="w-3.5 h-3.5" />
             <span>Compare Run</span>
@@ -803,12 +803,12 @@ export function RunDetailView({
       {/* Provenance Header */}
       <section className="panel-surface rounded-md p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
-          <div>
+          <div className="min-w-0">
             <div className="text-[10px] font-mono uppercase tracking-widest text-[var(--ink-secondary)]">
               Run Provenance Record
             </div>
-            <h1 className="text-base font-mono font-semibold mt-0.5">{detail.run_id}</h1>
-            <div className="text-xs font-mono text-[var(--ink-secondary)] mt-1">
+            <h1 className="text-base font-mono font-semibold mt-0.5 break-all">{detail.run_id}</h1>
+            <div className="text-xs font-mono text-[var(--ink-secondary)] mt-1 break-all">
               {detail.models.join(', ') || 'No model metadata'} ·{' '}
               {detail.benchmark_mode || 'benchmark'}
             </div>
@@ -922,7 +922,7 @@ export function RunDetailView({
             </div>
             <ul className="list-disc pl-5 text-[11px] font-mono text-[var(--ink-primary)] space-y-0.5">
               {comparabilityReasons.map((reason) => (
-                <li key={reason}>{reason}</li>
+                <li key={reason} className="break-words max-w-full">{reason}</li>
               ))}
             </ul>
           </div>
@@ -940,24 +940,24 @@ export function RunDetailView({
           >
             <div className="flex items-center gap-2">
               {envExpanded ? (
-                <ChevronDown className="w-4 h-4 text-[var(--accent)]" />
+                <ChevronDown className="w-4 h-4 text-[var(--accent)] shrink-0" />
               ) : (
-                <ChevronRight className="w-4 h-4 text-[var(--accent)]" />
+                <ChevronRight className="w-4 h-4 text-[var(--accent)] shrink-0" />
               )}
-              <Cpu className="w-4 h-4 text-[var(--accent)]" />
+              <Cpu className="w-4 h-4 text-[var(--accent)] shrink-0" />
               <h2 className="text-xs font-semibold uppercase tracking-wider">
                 Execution Environment & Model Config
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-[var(--ink-secondary)]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-[var(--ink-secondary)] min-w-0 max-w-full">
               {envInfo.models[0]?.id && (
-                <span className="px-2 py-0.5 rounded panel-inset border border-[var(--border-hairline)]">
+                <span className="px-2 py-0.5 rounded panel-inset border border-[var(--border-hairline)] break-all max-w-full">
                   {envInfo.models[0].id}
                 </span>
               )}
               {envInfo.gpuModels[0] && (
-                <span className="px-2 py-0.5 rounded panel-inset border border-[var(--border-hairline)]">
+                <span className="px-2 py-0.5 rounded panel-inset border border-[var(--border-hairline)] break-all max-w-full">
                   {envInfo.gpuModels[0]}
                 </span>
               )}
@@ -977,7 +977,7 @@ export function RunDetailView({
           {envExpanded && (
             <div className="px-4 pb-4 pt-1 border-t border-[var(--border-hairline)] grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs font-mono">
               {/* Model(s) */}
-              <div className="panel-inset rounded p-3 space-y-2">
+              <div className="panel-inset rounded p-3 space-y-2 min-w-0">
                 <div className="text-[10px] uppercase tracking-wider text-[var(--ink-secondary)] font-semibold">
                   Models ({envInfo.models.length})
                 </div>
@@ -1035,20 +1035,20 @@ export function RunDetailView({
               </div>
 
               {/* Hardware & Parallelism */}
-              <div className="panel-inset rounded p-3 space-y-2">
+              <div className="panel-inset rounded p-3 space-y-2 min-w-0">
                 <div className="text-[10px] uppercase tracking-wider text-[var(--ink-secondary)] font-semibold">
                   Hardware & Parallelism
                 </div>
                 <dl className="space-y-1.5 text-[11px]">
                   <div className="flex items-start justify-between gap-2">
                     <dt className="text-[var(--ink-secondary)] shrink-0">GPU Model(s)</dt>
-                    <dd className="text-right text-[var(--ink-primary)] break-words">
+                    <dd className="text-right text-[var(--ink-primary)] min-w-0 break-all">
                       {envInfo.gpuModels.length > 0 ? envInfo.gpuModels.join(', ') : '—'}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-2">
                     <dt className="text-[var(--ink-secondary)] shrink-0">Parallelism</dt>
-                    <dd className="text-right text-[var(--ink-primary)] tabular-nums">
+                    <dd className="text-right text-[var(--ink-primary)] tabular-nums min-w-0 break-all">
                       TP={envInfo.tensorParallel ?? '—'} · DP={envInfo.dataParallel ?? '—'}
                     </dd>
                   </div>
@@ -1056,7 +1056,7 @@ export function RunDetailView({
                     <dt className="text-[var(--ink-secondary)] shrink-0">
                       gpu_memory_utilization
                     </dt>
-                    <dd className="text-right text-[var(--ink-primary)] tabular-nums">
+                    <dd className="text-right text-[var(--ink-primary)] tabular-nums min-w-0 break-all">
                       {envInfo.gpuMemoryUtilization !== null
                         ? envInfo.gpuMemoryUtilization
                         : '—'}
@@ -1085,7 +1085,7 @@ export function RunDetailView({
               </div>
 
               {/* Serving Engine */}
-              <div className="panel-inset rounded p-3 space-y-2">
+              <div className="panel-inset rounded p-3 space-y-2 min-w-0">
                 <div className="text-[10px] uppercase tracking-wider text-[var(--ink-secondary)] font-semibold flex items-center gap-1.5">
                   <Server className="w-3.5 h-3.5 text-[var(--accent)]" />
                   <span>Serving Engine</span>
@@ -1102,19 +1102,19 @@ export function RunDetailView({
                         className="panel-surface rounded p-2 border border-[var(--border-hairline)] space-y-1.5 text-[11px]"
                       >
                         {srv.model && envInfo.servers.length > 1 && (
-                          <div className="font-semibold text-[var(--ink-primary)]">
+                          <div className="font-semibold text-[var(--ink-primary)] break-all max-w-full">
                             {srv.model}
                           </div>
                         )}
                         <div className="flex items-start justify-between gap-2">
                           <span className="text-[var(--ink-secondary)] shrink-0">vLLM</span>
-                          <span className="text-right text-[var(--ink-primary)] break-all">
+                          <span className="text-right text-[var(--ink-primary)] min-w-0 break-all">
                             {srv.packageVersion ?? '—'}
                           </span>
                         </div>
                         <div className="flex items-start justify-between gap-2">
                           <span className="text-[var(--ink-secondary)] shrink-0">Endpoint</span>
-                          <span className="text-right text-[var(--ink-primary)] break-all">
+                          <span className="text-right text-[var(--ink-primary)] min-w-0 break-all">
                             {srv.endpoint ?? '—'}
                           </span>
                         </div>
@@ -1122,7 +1122,7 @@ export function RunDetailView({
                           <span className="text-[var(--ink-secondary)] shrink-0">
                             tool_call_parser
                           </span>
-                          <span className="text-right text-[var(--ink-primary)]">
+                          <span className="text-right text-[var(--ink-primary)] min-w-0 break-all">
                             {srv.toolCallParser ?? '—'}
                           </span>
                         </div>
@@ -1130,7 +1130,7 @@ export function RunDetailView({
                           <span className="text-[var(--ink-secondary)] shrink-0">
                             reasoning_parser
                           </span>
-                          <span className="text-right text-[var(--ink-primary)]">
+                          <span className="text-right text-[var(--ink-primary)] min-w-0 break-all">
                             {srv.reasoningParser ?? '—'}
                           </span>
                         </div>
@@ -1138,7 +1138,7 @@ export function RunDetailView({
                           <span className="text-[var(--ink-secondary)] shrink-0">
                             vllm_serve_args
                           </span>
-                          <span className="text-right text-[var(--ink-primary)] break-all">
+                          <span className="text-right text-[var(--ink-primary)] min-w-0 break-all">
                             {srv.vllmServeArgs.length > 0
                               ? srv.vllmServeArgs.join(' ')
                               : '[]'}
@@ -1157,7 +1157,7 @@ export function RunDetailView({
       {/* Eval Results Table */}
       {evalRecords.length > 0 && (
         <section className="panel-surface rounded-md overflow-hidden">
-          <div className="px-4 py-3 border-b border-[var(--border-hairline)] flex items-center justify-between">
+          <div className="px-4 py-3 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider">
               Evaluation Suites ({evalRecords.length})
             </h2>
@@ -1231,14 +1231,14 @@ export function RunDetailView({
                       <td className="py-2.5 px-2 text-[11px]">
                         {rec.thinking ? 'Yes' : 'No'}
                       </td>
-                      <td className="py-2.5 px-2 text-right">
+                      <td className="py-2.5 px-2 text-right whitespace-nowrap">
                         {formatQuestionsCell(rec)}
                       </td>
-                      <td className="py-2.5 px-2 text-right">{String(effN)}</td>
-                      <td className="py-2.5 px-2 text-right">
+                      <td className="py-2.5 px-2 text-right whitespace-nowrap">{String(effN)}</td>
+                      <td className="py-2.5 px-2 text-right whitespace-nowrap">
                         {formatCorrectCell(rec)}
                       </td>
-                      <td className="py-2.5 px-2 text-right">
+                      <td className="py-2.5 px-2 text-right whitespace-nowrap">
                         {withheld ? (
                           <span
                             className="px-1.5 py-0.5 rounded text-[11px] bg-[var(--rose-soft)] text-[var(--rose)]"
@@ -1272,27 +1272,27 @@ export function RunDetailView({
                             </span>
                           )}
                           {statusReason && statusReason !== withheldReason && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--amber-soft)] text-[var(--amber)]">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--amber-soft)] text-[var(--amber)] break-words max-w-full">
                               {statusReason}
                             </span>
                           )}
                           {rec.failed && rec.failure_kind && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--crimson-soft)] text-[var(--crimson)]">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--crimson-soft)] text-[var(--crimson)] break-words max-w-full">
                               {rec.failure_kind}
                             </span>
                           )}
                           {withheldReason && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--rose-soft)] text-[var(--rose)]">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--rose-soft)] text-[var(--rose)] break-words max-w-full">
                               {withheldReason}
                             </span>
                           )}
                           {rec.skip_reason && rec.skip_reason !== withheldReason && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--amber-soft)] text-[var(--amber)]">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--amber-soft)] text-[var(--amber)] break-words max-w-full">
                               {rec.skip_reason}
                             </span>
                           )}
                           {rec.error && rec.error !== withheldReason && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--crimson-soft)] text-[var(--crimson)]">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--crimson-soft)] text-[var(--crimson)] break-words max-w-full">
                               {rec.error}
                             </span>
                           )}
@@ -1351,7 +1351,7 @@ export function RunDetailView({
         <section className="panel-surface rounded-md p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+              <Sparkles className="w-4 h-4 text-[var(--accent)] shrink-0" />
               <h2 className="text-xs font-semibold uppercase tracking-wider">
                 Agentic Quality (GemmaClaw) ({qualityRecords.length})
               </h2>
@@ -1378,8 +1378,8 @@ export function RunDetailView({
                   className="panel-inset rounded p-3 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-mono text-xs space-x-2">
-                      <span className="font-semibold text-[var(--ink-primary)]">
+                    <div className="font-mono text-xs flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                      <span className="font-semibold text-[var(--ink-primary)] break-all">
                         {modelLabel}
                       </span>
                       {q.format && (
@@ -1432,7 +1432,7 @@ export function RunDetailView({
                   </div>
 
                   {(q.pass_rate_withheld_reason || q.error) && (
-                    <div className="rounded p-2 bg-[var(--rose-soft)] text-[var(--rose)] text-[11px] font-mono">
+                    <div className="rounded p-2 bg-[var(--rose-soft)] text-[var(--rose)] text-[11px] font-mono break-words max-w-full">
                       {q.pass_rate_withheld_reason ?? q.error}
                     </div>
                   )}
@@ -1477,7 +1477,7 @@ export function RunDetailView({
                                 </td>
                                 <td className="py-1.5 px-2">
                                   <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] uppercase ${
+                                    className={`inline-block whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] uppercase ${
                                       scStatus === 'pass' || scStatus === 'passed'
                                         ? 'bg-[var(--emerald-soft)] text-[var(--emerald)]'
                                         : scStatus === 'blocked'
@@ -1503,7 +1503,7 @@ export function RunDetailView({
                                 {ir.title ?? ir.id ?? `infra_${iIdx}`}
                               </td>
                               <td className="py-1.5 px-2">
-                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--amber-soft)] text-[var(--amber)]">
+                                <span className="inline-block whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] bg-[var(--amber-soft)] text-[var(--amber)]">
                                   INFRA REQUIRED
                                 </span>
                               </td>
@@ -1521,7 +1521,7 @@ export function RunDetailView({
                                 {he.title ?? he.id ?? `harness_err_${hIdx}`}
                               </td>
                               <td className="py-1.5 px-2">
-                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--crimson-soft)] text-[var(--crimson)]">
+                                <span className="inline-block whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] bg-[var(--crimson-soft)] text-[var(--crimson)]">
                                   HARNESS ERROR
                                 </span>
                               </td>
@@ -1606,12 +1606,12 @@ export function RunDetailView({
                   className="panel-inset rounded p-3 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-[var(--ink-primary)]">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span className="font-semibold text-[var(--ink-primary)] break-all">
                         {modelLabel}
                       </span>
                       {g.requested_model && (
-                        <span className="text-[11px] text-[var(--ink-secondary)]">
+                        <span className="text-[11px] text-[var(--ink-secondary)] break-all">
                           served: {g.requested_model}
                         </span>
                       )}
@@ -1622,7 +1622,7 @@ export function RunDetailView({
                       )}
                       {leakCheck && (
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] border ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] border break-words max-w-full ${
                             leakFound === false
                               ? 'bg-[var(--amber-soft)] text-[var(--amber)] border-[var(--amber)]/30'
                               : 'bg-[var(--emerald-soft)] text-[var(--emerald)] border-[var(--emerald)]/30'
@@ -1664,7 +1664,7 @@ export function RunDetailView({
                   </div>
 
                   {g.error && (
-                    <div className="rounded p-2 bg-[var(--crimson-soft)] text-[var(--crimson)] text-[11px] font-mono">
+                    <div className="rounded p-2 bg-[var(--crimson-soft)] text-[var(--crimson)] text-[11px] font-mono break-words max-w-full">
                       {g.error}
                     </div>
                   )}
@@ -1813,7 +1813,7 @@ export function RunDetailView({
                       {badTasks.map((t, tIdx) => (
                         <div
                           key={`${t.task_id ?? 'task'}-${tIdx}`}
-                          className="rounded p-2 bg-[var(--rose-soft)] text-[var(--rose)] text-[11px] font-mono"
+                          className="rounded p-2 bg-[var(--rose-soft)] text-[var(--rose)] text-[11px] font-mono break-words max-w-full"
                         >
                           <strong>{(t.status ?? 'fail').toUpperCase()}</strong>{' '}
                           {t.task_id ?? `task_${tIdx}`}: {t.details ?? 'no detail'}
@@ -1828,7 +1828,7 @@ export function RunDetailView({
                         type="button"
                         onClick={() => toggleGoldenTasksTable(gIdx)}
                         aria-expanded={!isTasksCollapsed}
-                        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs font-mono hover:bg-[var(--bg-elevated)]/40 cursor-pointer"
+                        className="w-full px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-left text-xs font-mono hover:bg-[var(--bg-elevated)]/40 cursor-pointer"
                       >
                         <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
                           {isTasksCollapsed ? (
@@ -1943,7 +1943,7 @@ export function RunDetailView({
                                           {tStatus}
                                         </span>
                                       </td>
-                                      <td className="py-1.5 px-2 text-[11px] text-[var(--ink-secondary)]">
+                                      <td className="py-1.5 px-2 text-[11px] text-[var(--ink-secondary)] max-w-sm break-words">
                                         {t.details ?? '—'}
                                       </td>
                                     </tr>
@@ -2020,12 +2020,12 @@ export function RunDetailView({
                                                         )}
                                                       </div>
                                                       {rendered && (
-                                                        <pre className="text-[11px] font-mono whitespace-pre-wrap break-words text-[var(--ink-primary)] max-h-56 overflow-y-auto">
+                                                        <pre className="text-[11px] font-mono whitespace-pre-wrap [overflow-wrap:anywhere] overflow-x-auto text-[var(--ink-primary)] max-h-56 overflow-y-auto">
                                                           {rendered}
                                                         </pre>
                                                       )}
                                                       {msgTools.length > 0 && (
-                                                        <pre className="text-[11px] font-mono whitespace-pre-wrap break-words text-[var(--ink-secondary)] max-h-40 overflow-y-auto">
+                                                        <pre className="text-[11px] font-mono whitespace-pre-wrap [overflow-wrap:anywhere] overflow-x-auto text-[var(--ink-secondary)] max-h-40 overflow-y-auto">
                                                           {JSON.stringify(msgTools, null, 2)}
                                                         </pre>
                                                       )}
@@ -2041,7 +2041,7 @@ export function RunDetailView({
                                               <div className="text-[10px] uppercase text-[var(--ink-secondary)]">
                                                 provided_tools ({taskTools.length})
                                               </div>
-                                              <pre className="text-[11px] font-mono whitespace-pre-wrap break-words panel-surface rounded p-2.5 border border-[var(--border-hairline)] text-[var(--ink-secondary)] max-h-48 overflow-y-auto">
+                                              <pre className="text-[11px] font-mono whitespace-pre-wrap [overflow-wrap:anywhere] overflow-x-auto panel-surface rounded p-2.5 border border-[var(--border-hairline)] text-[var(--ink-secondary)] max-h-48 overflow-y-auto">
                                                 {JSON.stringify(taskTools, null, 2)}
                                               </pre>
                                             </div>
@@ -2051,7 +2051,7 @@ export function RunDetailView({
                                             <div className="text-[10px] uppercase text-[var(--ink-secondary)]">
                                               response_text
                                             </div>
-                                            <pre className="text-[11px] font-mono whitespace-pre-wrap break-words panel-surface rounded p-2.5 border border-[var(--border-hairline)] text-[var(--ink-primary)] max-h-64 overflow-y-auto">
+                                            <pre className="text-[11px] font-mono whitespace-pre-wrap [overflow-wrap:anywhere] overflow-x-auto panel-surface rounded p-2.5 border border-[var(--border-hairline)] text-[var(--ink-primary)] max-h-64 overflow-y-auto">
                                               {responseText || '(empty)'}
                                             </pre>
                                           </div>
@@ -2061,7 +2061,7 @@ export function RunDetailView({
                                               <div className="text-[10px] uppercase text-[var(--ink-secondary)]">
                                                 tool_calls ({toolCalls.length})
                                               </div>
-                                              <pre className="text-[11px] font-mono whitespace-pre-wrap break-words panel-surface rounded p-2.5 border border-[var(--border-hairline)] text-[var(--ink-primary)] max-h-64 overflow-y-auto">
+                                              <pre className="text-[11px] font-mono whitespace-pre-wrap [overflow-wrap:anywhere] overflow-x-auto panel-surface rounded p-2.5 border border-[var(--border-hairline)] text-[var(--ink-primary)] max-h-64 overflow-y-auto">
                                                 {JSON.stringify(toolCalls, null, 2)}
                                               </pre>
                                             </div>
@@ -2143,10 +2143,10 @@ export function RunDetailView({
             return (
               <div key={`specdec-${idx}`} className="panel-inset rounded p-3 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-                  <span className="font-semibold text-[var(--ink-primary)]">
+                  <span className="font-semibold text-[var(--ink-primary)] break-all">
                     {String(rec.model ?? 'model')}
                   </span>
-                  <span className="text-[var(--ink-secondary)]">
+                  <span className="text-[var(--ink-secondary)] break-words max-w-full">
                     alg: {String(cfg.algorithm ?? 'baseline')} | draft_len:{' '}
                     {activeDraftLen != null ? String(activeDraftLen) : '-'} | dataset:{' '}
                     {String(cfg.dataset ?? '-')} | concurrency: {String(activeConc ?? 1)}
@@ -2198,7 +2198,7 @@ export function RunDetailView({
                       </div>
                     </div>
                     {gvHarnessErrors.length > 0 && (
-                      <div className="text-[11px] text-[var(--crimson)]">
+                      <div className="text-[11px] text-[var(--crimson)] break-words max-w-full">
                         {gvHarnessErrors.join('; ')}
                       </div>
                     )}
@@ -2240,8 +2240,8 @@ export function RunDetailView({
                     </div>
                   </div>
                 )}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs font-mono">
-                  <div className="panel-surface rounded p-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-xs font-mono">
+                  <div className="panel-surface rounded p-2 min-w-0">
                     <div className="text-[10px] text-[var(--ink-secondary)]">Output tok/s</div>
                     <div className="text-sm font-semibold text-[var(--ink-primary)]">
                       {typeof overall.output_tok_s === 'number'
@@ -2249,7 +2249,7 @@ export function RunDetailView({
                         : '-'}
                     </div>
                   </div>
-                  <div className="panel-surface rounded p-2">
+                  <div className="panel-surface rounded p-2 min-w-0">
                     <div className="text-[10px] text-[var(--ink-secondary)]">Mean tau (tok/step)</div>
                     <div className="text-sm font-semibold text-[var(--accent)]">
                       {typeof overall.mean_acceptance_length === 'number'
@@ -2257,7 +2257,7 @@ export function RunDetailView({
                         : '-'}
                     </div>
                   </div>
-                  <div className="panel-surface rounded p-2">
+                  <div className="panel-surface rounded p-2 min-w-0">
                     <div className="text-[10px] text-[var(--ink-secondary)]">Draft Accept Rate</div>
                     <div className="text-sm font-semibold text-[var(--ink-primary)]">
                       {typeof overall.draft_acceptance_rate_pct === 'number'
@@ -2265,7 +2265,7 @@ export function RunDetailView({
                         : '-'}
                     </div>
                   </div>
-                  <div className="panel-surface rounded p-2">
+                  <div className="panel-surface rounded p-2 min-w-0">
                     <div className="text-[10px] text-[var(--ink-secondary)]">TTFT P50 / P95</div>
                     <div className="text-sm font-semibold text-[var(--ink-primary)]">
                       {typeof overall.ttft_p50_ms === 'number'
@@ -2273,7 +2273,7 @@ export function RunDetailView({
                         : '-'}
                     </div>
                   </div>
-                  <div className="panel-surface rounded p-2">
+                  <div className="panel-surface rounded p-2 min-w-0">
                     <div className="text-[10px] text-[var(--ink-secondary)]">TPOT P50 / P95</div>
                     <div className="text-sm font-semibold text-[var(--ink-primary)]">
                       {typeof overall.tpot_p50_ms === 'number'
@@ -2283,7 +2283,7 @@ export function RunDetailView({
                   </div>
                 </div>
                 {sweepRuns.length > 1 && (
-                  <div className="space-y-1 overflow-x-auto">
+                  <div className="space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[10px] font-mono uppercase text-[var(--ink-secondary)]">
                         Sweep Points ({sweepRuns.length}) - showing point {activePtIdx + 1} (click a row to inspect)
@@ -2304,87 +2304,89 @@ export function RunDetailView({
                         ))}
                       </select>
                     </div>
-                    <table className="w-full text-[11px] font-mono">
-                      <thead>
-                        <tr className="text-left text-[var(--ink-secondary)] border-b border-[var(--border-hairline)]">
-                          <th className="py-1 pr-2">Draft Len</th>
-                          <th className="py-1 px-2 text-right">Conc</th>
-                          <th className="py-1 px-2 text-right">Base tok/s</th>
-                          <th className="py-1 px-2 text-right">Spec tok/s</th>
-                          <th className="py-1 px-2 text-right">Speedup</th>
-                          <th className="py-1 px-2 text-right">Mean tau</th>
-                          <th className="py-1 px-2 text-right">Accept %</th>
-                          <th className="py-1 px-2 text-right">TTFT P50</th>
-                          <th className="py-1 pl-2 text-right">TPOT P50</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sweepRuns.map((sr, sIdx) => {
-                          const sov = (sr.overall ?? {}) as Record<string, unknown>;
-                          const sbov = (
-                            (sr.baseline as Record<string, unknown> | null | undefined)
-                              ?.overall ?? null
-                          ) as Record<string, unknown> | null;
-                          const ssp = (sr.speedup ?? null) as Record<string, unknown> | null;
-                          return (
-                            <tr
-                              key={`sd-pt-${sIdx}`}
-                              aria-selected={sIdx === activePtIdx}
-                              onClick={() =>
-                                setSelectedSpecdecPt((prev) => ({ ...prev, [idx]: sIdx }))
-                              }
-                              className={`border-b border-[var(--border-hairline)]/40 tabular-nums cursor-pointer ${
-                                sIdx === activePtIdx
-                                  ? 'bg-[var(--accent)]/15 font-semibold'
-                                  : 'hover:bg-[var(--bg-elevated)]/60'
-                              }`}
-                            >
-                              <td className="py-1 pr-2">
-                                {sr.draft_length != null ? String(sr.draft_length) : '-'}
-                              </td>
-                              <td className="py-1 px-2 text-right">
-                                {String(sr.concurrency ?? '-')}
-                              </td>
-                              <td className="py-1 px-2 text-right">
-                                {sbov && typeof sbov.output_tok_s === 'number'
-                                  ? sbov.output_tok_s.toFixed(2)
-                                  : '-'}
-                              </td>
-                              <td className="py-1 px-2 text-right">
-                                {typeof sov.output_tok_s === 'number'
-                                  ? sov.output_tok_s.toFixed(2)
-                                  : '-'}
-                              </td>
-                              <td className="py-1 px-2 text-right text-[var(--emerald)]">
-                                {ssp && typeof ssp.output_tok_s_speedup === 'number'
-                                  ? `${ssp.output_tok_s_speedup.toFixed(2)}x`
-                                  : '-'}
-                              </td>
-                              <td className="py-1 px-2 text-right">
-                                {typeof sov.mean_acceptance_length === 'number'
-                                  ? sov.mean_acceptance_length.toFixed(3)
-                                  : '-'}
-                              </td>
-                              <td className="py-1 px-2 text-right">
-                                {typeof sov.draft_acceptance_rate_pct === 'number'
-                                  ? `${sov.draft_acceptance_rate_pct.toFixed(1)}%`
-                                  : '-'}
-                              </td>
-                              <td className="py-1 px-2 text-right">
-                                {typeof sov.ttft_p50_ms === 'number'
-                                  ? `${sov.ttft_p50_ms.toFixed(1)} ms`
-                                  : '-'}
-                              </td>
-                              <td className="py-1 pl-2 text-right">
-                                {typeof sov.tpot_p50_ms === 'number'
-                                  ? `${sov.tpot_p50_ms.toFixed(2)} ms`
-                                  : '-'}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-[11px] font-mono">
+                        <thead>
+                          <tr className="text-left text-[var(--ink-secondary)] border-b border-[var(--border-hairline)]">
+                            <th className="py-1 pr-2">Draft Len</th>
+                            <th className="py-1 px-2 text-right">Conc</th>
+                            <th className="py-1 px-2 text-right">Base tok/s</th>
+                            <th className="py-1 px-2 text-right">Spec tok/s</th>
+                            <th className="py-1 px-2 text-right">Speedup</th>
+                            <th className="py-1 px-2 text-right">Mean tau</th>
+                            <th className="py-1 px-2 text-right">Accept %</th>
+                            <th className="py-1 px-2 text-right">TTFT P50</th>
+                            <th className="py-1 pl-2 text-right">TPOT P50</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sweepRuns.map((sr, sIdx) => {
+                            const sov = (sr.overall ?? {}) as Record<string, unknown>;
+                            const sbov = (
+                              (sr.baseline as Record<string, unknown> | null | undefined)
+                                ?.overall ?? null
+                            ) as Record<string, unknown> | null;
+                            const ssp = (sr.speedup ?? null) as Record<string, unknown> | null;
+                            return (
+                              <tr
+                                key={`sd-pt-${sIdx}`}
+                                aria-selected={sIdx === activePtIdx}
+                                onClick={() =>
+                                  setSelectedSpecdecPt((prev) => ({ ...prev, [idx]: sIdx }))
+                                }
+                                className={`border-b border-[var(--border-hairline)]/40 tabular-nums cursor-pointer ${
+                                  sIdx === activePtIdx
+                                    ? 'bg-[var(--accent)]/15 font-semibold'
+                                    : 'hover:bg-[var(--bg-elevated)]/60'
+                                }`}
+                              >
+                                <td className="py-1 pr-2">
+                                  {sr.draft_length != null ? String(sr.draft_length) : '-'}
+                                </td>
+                                <td className="py-1 px-2 text-right">
+                                  {String(sr.concurrency ?? '-')}
+                                </td>
+                                <td className="py-1 px-2 text-right">
+                                  {sbov && typeof sbov.output_tok_s === 'number'
+                                    ? sbov.output_tok_s.toFixed(2)
+                                    : '-'}
+                                </td>
+                                <td className="py-1 px-2 text-right">
+                                  {typeof sov.output_tok_s === 'number'
+                                    ? sov.output_tok_s.toFixed(2)
+                                    : '-'}
+                                </td>
+                                <td className="py-1 px-2 text-right text-[var(--emerald)]">
+                                  {ssp && typeof ssp.output_tok_s_speedup === 'number'
+                                    ? `${ssp.output_tok_s_speedup.toFixed(2)}x`
+                                    : '-'}
+                                </td>
+                                <td className="py-1 px-2 text-right">
+                                  {typeof sov.mean_acceptance_length === 'number'
+                                    ? sov.mean_acceptance_length.toFixed(3)
+                                    : '-'}
+                                </td>
+                                <td className="py-1 px-2 text-right">
+                                  {typeof sov.draft_acceptance_rate_pct === 'number'
+                                    ? `${sov.draft_acceptance_rate_pct.toFixed(1)}%`
+                                    : '-'}
+                                </td>
+                                <td className="py-1 px-2 text-right">
+                                  {typeof sov.ttft_p50_ms === 'number'
+                                    ? `${sov.ttft_p50_ms.toFixed(1)} ms`
+                                    : '-'}
+                                </td>
+                                <td className="py-1 pl-2 text-right">
+                                  {typeof sov.tpot_p50_ms === 'number'
+                                    ? `${sov.tpot_p50_ms.toFixed(2)} ms`
+                                    : '-'}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
                 {posEntries.length > 0 && (
@@ -2395,14 +2397,14 @@ export function RunDetailView({
                     <div className="space-y-1">
                       {posEntries.map(([pos, pct]) => (
                         <div key={pos} className="flex items-center gap-2 text-[11px] font-mono">
-                          <span className="w-12 text-[var(--ink-secondary)]">pos {pos}</span>
+                          <span className="w-12 text-[var(--ink-secondary)] shrink-0">pos {pos}</span>
                           <div className="flex-1 h-2 rounded bg-[var(--bg-elevated)] overflow-hidden">
                             <div
                               className="h-full bg-[var(--accent)]"
                               style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
                             />
                           </div>
-                          <span className="w-14 text-right">{pct.toFixed(1)}%</span>
+                          <span className="w-14 text-right shrink-0">{pct.toFixed(1)}%</span>
                         </div>
                       ))}
                     </div>
@@ -2469,7 +2471,7 @@ export function RunDetailView({
             {failureRecords.map((f, i) => (
               <div
                 key={`fail-${i}`}
-                className="panel-inset rounded p-2.5 text-[11px] font-mono text-[var(--rose)]"
+                className="panel-inset rounded p-2.5 text-[11px] font-mono text-[var(--rose)] break-words max-w-full"
               >
                 {String(f.eval_name ?? f.benchmark_type ?? 'task')}:{' '}
                 {String(f.error ?? f.accuracy_withheld_reason ?? 'failed')}
@@ -2525,7 +2527,7 @@ export function RunDetailView({
                       </a>
                     </div>
                   ) : (
-                    <span className="text-[10px] text-[var(--ink-muted)]">GCS</span>
+                    <span className="text-[10px] text-[var(--ink-muted)] shrink-0">GCS</span>
                   )}
                 </div>
               );
@@ -2605,7 +2607,7 @@ export function RunDetailView({
             )}
 
             {artifactViewer.error && (
-              <div className="rounded p-3 bg-[var(--crimson-soft)] text-[var(--crimson)] text-xs font-mono">
+              <div className="rounded p-3 bg-[var(--crimson-soft)] text-[var(--crimson)] text-xs font-mono break-words max-w-full">
                 {artifactViewer.error}
               </div>
             )}

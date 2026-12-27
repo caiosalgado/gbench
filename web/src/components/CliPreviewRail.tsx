@@ -192,11 +192,11 @@ export function CliPreviewRail({
   }
 
   return (
-    <aside className="panel-surface rounded-md p-4 space-y-4 lg:sticky lg:top-18">
-      <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
-        <div className="flex items-center gap-2">
-          <Terminal className="w-4 h-4 text-[var(--accent)]" />
-          <h2 className="text-xs font-semibold uppercase tracking-wider">
+    <aside className="panel-surface rounded-md p-4 space-y-4 min-w-0 lg:sticky lg:top-18 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <Terminal className="w-4 h-4 text-[var(--accent)] shrink-0" />
+          <h2 className="text-xs font-semibold uppercase tracking-wider truncate">
             CLI Contract Preview
           </h2>
           <FieldHelp
@@ -207,7 +207,7 @@ export function CliPreviewRail({
         <button
           type="button"
           onClick={handleCopy}
-          className="px-2 py-1 rounded text-[11px] font-mono panel-elevated hover:border-[var(--border-strong)] flex items-center gap-1 cursor-pointer"
+          className="px-2 py-1 rounded text-[11px] font-mono panel-elevated hover:border-[var(--border-strong)] flex items-center gap-1 shrink-0 cursor-pointer"
         >
           {copied ? (
             <>
@@ -223,7 +223,7 @@ export function CliPreviewRail({
         </button>
       </div>
 
-      <pre className="panel-inset rounded p-3 text-[11px] font-mono leading-relaxed overflow-x-auto whitespace-pre-wrap break-words text-[var(--ink-primary)] max-h-64 overflow-y-auto">
+      <pre className="panel-inset rounded p-3 text-[11px] font-mono leading-relaxed overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--ink-primary)] max-h-64 overflow-y-auto">
         <code>
           <span className="font-bold text-[var(--accent)]">gbench</span>
           {tokenGroups.length > 0 && (
@@ -273,7 +273,7 @@ export function CliPreviewRail({
               <button
                 type="button"
                 onClick={() => onOpenRun(duplicateConflict.existingRunId!)}
-                className="px-2 py-1 rounded text-[10px] font-mono font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40 hover:bg-[var(--accent)] hover:text-slate-950 transition-colors cursor-pointer"
+                className="px-2 py-1 rounded text-[10px] font-mono font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40 hover:bg-[var(--accent)] hover:text-[var(--accent-ink)] transition-colors cursor-pointer"
               >
                 Open Existing Run →
               </button>
@@ -281,7 +281,7 @@ export function CliPreviewRail({
               <button
                 type="button"
                 onClick={onOpenQueue}
-                className="px-2 py-1 rounded text-[10px] font-mono font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40 hover:bg-[var(--accent)] hover:text-slate-950 transition-colors cursor-pointer"
+                className="px-2 py-1 rounded text-[10px] font-mono font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40 hover:bg-[var(--accent)] hover:text-[var(--accent-ink)] transition-colors cursor-pointer"
               >
                 View in Queue →
               </button>
@@ -342,7 +342,7 @@ export function CliPreviewRail({
         </button>
       </div>
 
-      <div className="flex items-center gap-2 pt-1 border-t border-[var(--border-hairline)]">
+      <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--border-hairline)]">
         <div className="flex items-center gap-1 shrink-0">
           <label className="text-[11px] font-mono text-[var(--ink-secondary)]">
             Priority
@@ -384,7 +384,7 @@ export function CliPreviewRail({
           type="button"
           onClick={() => void handleEnqueue(false)}
           disabled={enqueueBusy}
-          className="flex-1 py-2 px-4 rounded text-xs font-semibold bg-[var(--accent)] text-slate-950 hover:bg-[var(--accent-hover)] disabled:opacity-50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+          className="flex-1 min-w-[130px] whitespace-nowrap py-2 px-4 rounded text-xs font-semibold bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
         >
           <Play className="w-3.5 h-3.5 fill-current" />
           <span>{enqueueBusy ? 'Enqueuing…' : 'Enqueue Job'}</span>
@@ -393,7 +393,7 @@ export function CliPreviewRail({
 
       {probeResult && (
         <div className="space-y-1.5 pt-2 border-t border-[var(--border-hairline)]">
-          <div className="flex items-center justify-between text-[11px] font-mono">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
             <span
               className={`inline-flex items-center gap-1 font-semibold ${
                 probeResult.ok ? 'text-[var(--emerald)]' : 'text-[var(--crimson)]'
@@ -417,7 +417,7 @@ export function CliPreviewRail({
               Dismiss
             </button>
           </div>
-          <pre className="panel-inset rounded p-2.5 text-[11px] font-mono max-h-56 overflow-auto whitespace-pre-wrap break-words text-[var(--ink-secondary)]">
+          <pre className="panel-inset rounded p-2.5 text-[11px] font-mono max-h-56 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--ink-secondary)]">
             {probeResult.output || '(no output)'}
           </pre>
         </div>

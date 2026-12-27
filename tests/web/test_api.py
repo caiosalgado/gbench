@@ -558,3 +558,153 @@ def test_traces_model_query_param_and_sse_framing_sanitized(tmp_path):
             body = "".join(resp.iter_text())
         assert "\nevent: hacked\n" not in body
         assert "data: ok event: hacked data: boom\n" in body
+
+
+def test_sse_logs_emits_keepalive_without_cancelling_subscribe_logs(
+    tmp_path, monkeypatch
+):
+    import asyncio
+
+    import gbench.web.app as web_app
+    from gbench.web.protocols import LogEvent, ProviderBundle
+
+    class _SlowLogStream:
+        def __init__(self) -> None:
+            self.cancelled = False
+            self.closed = False
+
+        def get_logs(self, job_id: str):
+            return []
+
+        async def subscribe_logs(
+            self, job_id: str, *, last_event_id=None
+        ):
+            try:
+                await asyncio.sleep(0.09)
+                yield LogEvent(cursor="1", line="after-pause")
+            except asyncio.CancelledError:
+                self.cancelled = True
+                raise
+            finally:
+                self.closed = True
+
+    monkeypatch.setattr(web_app, "_SSE_KEEPALIVE_SECONDS", 0.02)
+    results_dir = tmp_path / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    db = JobDatabase(tmp_path / "keepalive.db")
+    log_stream = _SlowLogStream()
+    app = create_app(
+        results_dir=results_dir,
+        db=db,
+        auth_token="bootstrap-secret-token-1234567890",
+        providers=ProviderBundle(log_stream=log_stream),
+    )
+    job = db.create_job(
+        spec=JobSpec(
+            mode="performance",
+            models=["m"],
+            remote_endpoint="http://127.0.0.1:18000/v1",
+            tokenizer="google/gemma-4-E4B-it",
+        ),
+        argv=[],
+        results_dir=str(results_dir),
+    )
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    headers = {
+        "Authorization": "Bearer bootstrap-secret-token-1234567890"
+    }
+    with client:
+        with client.stream(
+            "GET", f"/api/jobs/{job['id']}/logs", headers=headers
+        ) as resp:
+            assert resp.status_code == 200
+            body = "".join(resp.iter_text())
+
+    assert ": keepalive\n\n" in body
+    assert "id: 1\ndata: after-pause\n\n" in body
+    assert "event: end\ndata: eof\n\n" in body
+    assert not log_stream.cancelled
+    assert log_stream.closed
+
+
+def test_sse_logs_disconnect_after_task_finishes_retrieves_exception(
+    tmp_path, monkeypatch
+):
+    import asyncio
+    import gc
+    from types import SimpleNamespace
+
+    import gbench.web.app as web_app
+    from gbench.web.protocols import Principal, ProviderBundle
+
+    trigger = asyncio.Event()
+
+    class _FailingAfterPauseStream:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def get_logs(self, job_id: str):
+            return []
+
+        async def subscribe_logs(
+            self, job_id: str, *, last_event_id=None
+        ):
+            try:
+                await trigger.wait()
+                raise RuntimeError("stream failed after keepalive")
+                yield  # pragma: no cover
+            finally:
+                self.closed = True
+
+    monkeypatch.setattr(web_app, "_SSE_KEEPALIVE_SECONDS", 0.01)
+    results_dir = tmp_path / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    db = JobDatabase(tmp_path / "disconnect.db")
+    log_stream = _FailingAfterPauseStream()
+    app = create_app(
+        results_dir=results_dir,
+        db=db,
+        auth_token="bootstrap-secret-token-1234567890",
+        providers=ProviderBundle(log_stream=log_stream),
+    )
+    job = db.create_job(
+        spec=JobSpec(
+            mode="performance",
+            models=["m"],
+            remote_endpoint="http://127.0.0.1:18000/v1",
+            tokenizer="google/gemma-4-E4B-it",
+        ),
+        argv=[],
+        results_dir=str(results_dir),
+    )
+    logs_route = next(
+        r
+        for r in app.routes
+        if getattr(r, "path", None) == "/api/jobs/{job_id}/logs"
+    )
+
+    loop_errors = []
+
+    async def _run() -> None:
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(lambda _l, ctx: loop_errors.append(ctx))
+        resp = await logs_route.endpoint(
+            job_id=job["id"],
+            request=SimpleNamespace(headers={}),
+            last_event_id=None,
+            _principal=Principal(id="tester"),
+        )
+        body_iter = resp.body_iterator
+        chunk = await body_iter.__anext__()
+        assert chunk == ": keepalive\n\n"
+        # Complete next_task with RuntimeError while _events() is suspended
+        # at yield ": keepalive\n\n", then simulate client disconnect.
+        trigger.set()
+        await asyncio.sleep(0.02)
+        await body_iter.aclose()
+        await asyncio.sleep(0)
+        gc.collect()
+
+    asyncio.run(_run())
+    assert log_stream.closed
+    assert loop_errors == []

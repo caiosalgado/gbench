@@ -45,6 +45,7 @@ export interface JobSpec {
 
   // Local vLLM server / GPU controls
   num_gpus?: number | null;
+  num_servers?: number | null;
   tensor_parallel?: number | null;
   gpus?: string[] | null;
   max_model_len?: number | null;

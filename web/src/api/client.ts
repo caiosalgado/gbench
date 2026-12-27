@@ -479,13 +479,14 @@ export async function streamJobLogs(
     onLine: (line: string) => void;
     onEnd?: () => void;
     onError?: (err: Error) => void;
+    shouldReconnectOnEnd?: () => boolean;
   },
   signal: AbortSignal,
 ): Promise<void> {
   let lastEventId: string | null = null;
   let retries = 0;
 
-  while (!signal.aborted) {
+  streamLoop: while (!signal.aborted) {
     let madeProgress = false;
     try {
       const headers = new Headers();
@@ -544,21 +545,38 @@ export async function streamJobLogs(
             madeProgress = true;
           }
           if (eventName === 'end') {
+            if (handlers.shouldReconnectOnEnd?.() && !signal.aborted) {
+              if (madeProgress) {
+                retries = 0;
+              }
+              try {
+                await reader.cancel().catch(() => {});
+                await sleepWithAbort(madeProgress ? 2000 : 3000, signal);
+              } catch {
+                return;
+              }
+              continue streamLoop;
+            }
             handlers.onEnd?.();
             return;
           }
           if (dataLines.length > 0) {
             madeProgress = true;
+            retries = 0;
             handlers.onLine(dataLines.join('\n'));
           }
         }
       }
 
       // Stream closed cleanly without `event: end` (e.g., Cloud Run 60-min timeout).
+      if (handlers.shouldReconnectOnEnd?.() && !signal.aborted) {
+        await sleepWithAbort(Math.min(3000, 500 * retries || 1000), signal);
+        continue streamLoop;
+      }
       if (lastEventId !== null && retries < MAX_LOG_STREAM_RETRIES) {
         retries = madeProgress ? 1 : retries + 1;
         await sleepWithAbort(Math.min(3000, 500 * retries), signal);
-        continue;
+        continue streamLoop;
       }
       handlers.onEnd?.();
       return;

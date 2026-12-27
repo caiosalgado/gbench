@@ -493,12 +493,9 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
                    'environment is empty either way; an evaluator that did '
                    'not start gives bubblewrap\'s message; no isolation, '
                    'prompt or score changes')},
-    'base': {"code_fp": 'd50962c3543b740c',
-        "reason": ('opt-in only (perception_test): a part whose URL is a '
-                   'MediaFile gets the file as a data URI when its request is '
-                   'sent, and a trace has its name; a trace also shortens '
-                   'data:video/ URIs; download can get a part of a file; no '
-                   'other request, reply or score changes')},
+    'base': {"code_fp": 'b3bae6a2f4dc97f3',
+        "reason": ('non-TTY periodic logger.info progress logging only; '
+                   'no request, reply, or scoring changes')},
     'search_tool': {"code_fp": '965649ec379f3ff2',
         "reason": 'policy enforcement only: reject non-Gemini model names in _search_cascade; no Gemini grounding request or verdict changes'},
     'beam_128k': {"code_fp": 'd81703aef5ab872a',
@@ -1450,7 +1447,7 @@ CODE_FP: Dict[str, str] = {
     "arc_easy": "aaca307d6dc1363e",
     "audio_common": "55d1025ea90aaaf0",
     "babyvision": "1cac62bd81373b8b",
-    "base": "d50962c3543b740c",
+    "base": "b3bae6a2f4dc97f3",
     "bbeh": "68d9834709edfe81",
     "bbh": "0a4a80a7d8477614",
     "bbq": "a752511cbf01b3d8",

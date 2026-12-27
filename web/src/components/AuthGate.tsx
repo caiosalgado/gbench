@@ -42,7 +42,7 @@ export function AuthGate({ theme, onToggleTheme, onAuthenticated }: AuthGateProp
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12">
-      <div className="fixed top-4 right-4">
+      <div className="fixed top-4 right-4 z-30">
         <button
           type="button"
           onClick={onToggleTheme}
@@ -55,17 +55,17 @@ export function AuthGate({ theme, onToggleTheme, onAuthenticated }: AuthGateProp
       </div>
 
       <div className="w-full max-w-md panel-surface rounded-md p-6 shadow-sm">
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-4 mb-5">
-          <div className="flex items-center gap-3">
-            <img src={logoSrc} alt="gBench logo" className="h-8 w-auto object-contain" />
-            <div>
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-4 mb-5">
+          <div className="flex items-center gap-3 min-w-0">
+            <img src={logoSrc} alt="gBench logo" className="h-8 w-auto object-contain shrink-0" />
+            <div className="min-w-0">
               <div className="text-sm font-semibold tracking-tight">gBench Workstation</div>
               <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--ink-secondary)]">
                 Loopback Session Gate
               </div>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono bg-[var(--accent-soft)] text-[var(--accent)]">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">
             <ShieldCheck className="w-3 h-3" />
             127.0.0.1
           </span>
@@ -113,7 +113,7 @@ export function AuthGate({ theme, onToggleTheme, onAuthenticated }: AuthGateProp
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-2 px-4 rounded text-xs font-semibold tracking-wide bg-[var(--accent)] text-slate-950 hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors cursor-pointer"
+            className="w-full py-2 px-4 rounded text-xs font-semibold tracking-wide bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors cursor-pointer"
           >
             {submitting ? 'Establishing Session…' : 'Unlock Workstation'}
           </button>

@@ -1175,6 +1175,35 @@ def test_nodes_can_have_their_own_endpoint_but_not_their_own_settings(tmp_path):
         merge_runs(nodes(tmp_path / "b", num_gpus=2), tmp_path / "out2")
 
 
+@pytest.mark.parametrize(
+    "payload", [b'{"conditions":', b"\xff", b"null", b"[1]"]
+)
+def test_merge_refuses_invalid_run_metadata(tmp_path, payload):
+    from gbench.merge import MergeError, merge_runs
+
+    first = _write_shard(tmp_path, 1, 2, _traces(0, 2, {0}))
+    second = _write_shard(tmp_path, 2, 2, _traces(2, 2, {2}), scaffold="p2")
+    # Losing both records would make two different scaffolds look identical.
+    paths = [next(d.rglob("metadata.json")) for d in (first, second)]
+    for path in paths:
+        path.write_bytes(payload)
+    with pytest.raises(MergeError) as exc:
+        merge_runs([first, second], tmp_path / "out")
+    assert str(paths[0]) in str(exc.value)
+    assert not (tmp_path / "out").exists()
+
+
+def test_merge_still_accepts_shards_without_run_metadata(tmp_path):
+    from gbench.merge import merge_runs
+
+    first = _write_shard(tmp_path, 1, 2, _traces(0, 2, {0}))
+    second = _write_shard(tmp_path, 2, 2, _traces(2, 2, {2}))
+    for d in (first, second):
+        next(d.rglob("metadata.json")).unlink()
+    written = merge_runs([first, second], tmp_path / "out")
+    assert json.loads(written[0].read_text())["merged_shards"] == 2
+
+
 def test_incomplete_or_inconsistent_shards_are_refused(tmp_path):
     from gbench.merge import MergeError, merge_runs
     d1 = _write_shard(tmp_path / "a", 1, 2, _traces(0, 2, {0}))
@@ -1223,3 +1252,83 @@ def test_the_docs_name_the_new_interfaces():
         assert needle in knobs, needle
     dist = _read("docs/distributed-gbench.md")
     assert "sample_key" in dist and "--merge" in dist and "shard_applied: false" in dist
+
+
+def test_non_tty_progress_logging_interval_step_and_zero_guards(
+    monkeypatch, caplog
+):
+    import io
+    import logging
+    import sys
+
+    class _NonTty(io.StringIO):
+        def isatty(self):
+            return False
+
+    class _Tty(io.StringIO):
+        def isatty(self):
+            return True
+
+    # TTY mode must not emit logger.info progress lines.
+    monkeypatch.setattr(sys, "stderr", _Tty())
+    tty_logger = base._NonTtyProgressLogger("tty_eval", 40)
+    with caplog.at_level(logging.INFO, logger=base.logger.name):
+        logged = tty_logger.maybe_log(40, now=tty_logger.start_t + 120.0)
+        assert logged is False
+    assert not [r for r in caplog.records if "progress:" in r.message]
+
+    # Non-TTY mode: zero total_count and zero elapsed never divide by zero.
+    monkeypatch.setattr(sys, "stderr", _NonTty())
+    zero_logger = base._NonTtyProgressLogger("zero_eval", 0)
+    assert zero_logger.maybe_log(0, now=zero_logger.start_t) is False
+
+    prog = base._NonTtyProgressLogger("step_eval", 40)
+    assert prog.log_step == 2
+    t0 = prog.start_t
+    with caplog.at_level(logging.INFO, logger=base.logger.name):
+        # Completed=1 before step/interval does not log.
+        assert prog.maybe_log(1, now=t0 + 1.0) is False
+        # Completed=2 hits log_step=2; elapsed=0 guards division by zero.
+        assert prog.maybe_log(2, now=t0) is True
+        # Completed=3 before step but after interval logs.
+        assert prog.maybe_log(
+            3, now=t0 + base._NON_TTY_PROGRESS_INTERVAL_S
+        ) is True
+        # Completion logs even if step/interval not met.
+        assert prog.maybe_log(
+            40, now=t0 + base._NON_TTY_PROGRESS_INTERVAL_S + 1.0
+        ) is True
+
+    msgs = [r.message for r in caplog.records if "progress:" in r.message]
+    assert len(msgs) == 3
+    assert "[step_eval] progress: 2/40 (5.0%)" in msgs[0]
+    assert "0.00/s | eta 0s" in msgs[0]
+    assert "[step_eval] progress: 3/40 (7.5%)" in msgs[1]
+    assert "[step_eval] progress: 40/40 (100.0%)" in msgs[2]
+
+    # End-to-end check through run_eval_suite in non-TTY mode.
+    async def _always_oversize(*_a, **_kw):
+        return None, "OVER_CONTEXT: prompt exceeds model window"
+
+    monkeypatch.setattr(base, "clamp_to_context_async", _always_oversize)
+    monkeypatch.setattr(base, "set_run_knobs", lambda **_kw: None)
+    caplog.clear()
+    samples = [
+        ([{"role": "user", "content": "hi"}], "gold", {"category": "c"}),
+        ([{"role": "user", "content": "hello"}], "gold", {"category": "c"}),
+    ]
+    with caplog.at_level(logging.INFO, logger=base.logger.name):
+        res = base.run_eval_suite(
+            eval_name="unit_non_tty",
+            model_name="m",
+            base_url="http://127.0.0.1:9/v1",
+            concurrency=2,
+            samples=samples,
+            eval_fn=lambda *_a, **_kw: False,
+            declared_scoring_mode="deterministic",
+        )
+    assert res["total_questions"] == 2
+    assert any(
+        "[unit_non_tty] progress: 2/2 (100.0%)" in r.message
+        for r in caplog.records
+    )

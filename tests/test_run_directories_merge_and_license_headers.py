@@ -390,6 +390,21 @@ def test_a_refused_or_dry_merge_writes_nothing(tmp_path):
     assert meta["gbench"] == {"commit": "abc"} and meta["suites"]["gsm8k"]["shards"] == 2
 
 
+@pytest.mark.parametrize("index", [0, 3])
+def test_a_merge_refuses_out_of_range_shards(tmp_path, index):
+    from gbench.merge import MergeError, merge_runs
+
+    dirs = [
+        _write(tmp_path / "a", 1, 2, [_t("id:a", 0, True)]),
+        _write(tmp_path / "a", 2, 2, [_t("id:b", 1, False)]),
+        _write(tmp_path / "a", index, 2, [_t("id:extra", 2, True)]),
+    ]
+    out = tmp_path / "out"
+    with pytest.raises(MergeError, match=rf"invalid shard label .*{index}/2"):
+        merge_runs(dirs, out)
+    assert not out.exists()
+
+
 def test_the_cli_merge_dry_run_creates_nothing(tmp_path, monkeypatch, capsys):
     d1 = _write(tmp_path / "a", 1, 2, [_t("id:a", 0, True)])
     d2 = _write(tmp_path / "a", 2, 2, [_t("id:b", 1, False)])

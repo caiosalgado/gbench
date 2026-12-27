@@ -158,3 +158,41 @@ describe('cliPreview SpecDec', () => {
     expect(clientSideSpecWarnings(remote, null)).toEqual([]);
   });
 });
+
+describe('cliPreview num_servers', () => {
+  it('defaults num_servers to null and never emits --num-servers in CLI preview', () => {
+    const def = createDefaultJobSpec('evals');
+    expect(def.num_servers).toBeNull();
+
+    const withServers: JobSpec = {
+      ...def,
+      num_gpus: 2,
+      num_servers: 4,
+      evals: ['mmlu'],
+    };
+    const tokens = buildCliTokens(withServers);
+    expect(tokens).toContain('--num-gpus=2');
+    expect(tokens.join(' ')).not.toContain('--num-servers');
+  });
+
+  it('clears num_servers on remote endpoint or non-evals mode sanitization', () => {
+    const evalLocal = sanitizeSpecForMode({
+      ...createDefaultJobSpec('evals'),
+      num_servers: 4,
+    });
+    expect(evalLocal.num_servers).toBe(4);
+
+    const remote = sanitizeSpecForMode({
+      ...createDefaultJobSpec('evals'),
+      remote_endpoint: 'http://127.0.0.1:8000/v1',
+      num_servers: 4,
+    });
+    expect(remote.num_servers).toBeNull();
+
+    const perf = sanitizeSpecForMode({
+      ...createDefaultJobSpec('performance'),
+      num_servers: 4,
+    });
+    expect(perf.num_servers).toBeNull();
+  });
+});

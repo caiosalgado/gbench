@@ -36,43 +36,43 @@ function JobStatusBadge({ job }: { job: JobSummary }) {
   switch (job.status) {
     case 'running':
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40">
+        <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40">
           RUNNING
         </span>
       );
     case 'queued':
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber)]/30">
+        <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber)]/30">
           QUEUED
         </span>
       );
     case 'succeeded':
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--emerald-soft)] text-[var(--emerald)] border border-[var(--emerald)]/30">
+        <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--emerald-soft)] text-[var(--emerald)] border border-[var(--emerald)]/30">
           EXIT 0 · OK
         </span>
       );
     case 'failed':
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber)]/30">
+        <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber)]/30">
           FINISHED · CHECKS FAILED
         </span>
       );
     case 'harness_error':
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--crimson-soft)] text-[var(--crimson)] border border-[var(--crimson)]/30">
+        <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--crimson-soft)] text-[var(--crimson)] border border-[var(--crimson)]/30">
           FAILED · EXIT {job.exit_code ?? 2} HARNESS ERR
         </span>
       );
     case 'cancelled':
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold panel-elevated text-[var(--ink-secondary)]">
+        <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-mono font-semibold panel-elevated text-[var(--ink-secondary)]">
           CANCELED
         </span>
       );
     case 'interrupted':
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--amber-soft)] text-[var(--amber)]">
+        <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--amber-soft)] text-[var(--amber)]">
           INTERRUPTED
         </span>
       );
@@ -94,7 +94,7 @@ function JobProgressBlock({ job }: { job: JobSummary }) {
   if (total != null && total > 0) {
     const clamped = Math.max(0, Math.min(completed, total));
     return (
-      <div className="space-y-1 max-w-[180px]">
+      <div className="space-y-1 max-w-[260px]">
         <div className="text-[10px] font-mono tabular-nums text-[var(--ink-primary)]">
           {completed} / {total} {unit}
         </div>
@@ -106,7 +106,7 @@ function JobProgressBlock({ job }: { job: JobSummary }) {
         />
         {phase && (
           <div
-            className="text-[10px] font-mono text-[var(--ink-secondary)] truncate"
+            className="text-[10px] font-mono text-[var(--ink-secondary)] break-words"
             title={phase}
           >
             {phase}
@@ -117,7 +117,7 @@ function JobProgressBlock({ job }: { job: JobSummary }) {
   }
 
   return (
-    <div className="space-y-0.5 max-w-[180px]">
+    <div className="space-y-0.5 max-w-[260px]">
       {completed > 0 || !phase ? (
         <div className="text-[10px] font-mono tabular-nums text-[var(--ink-secondary)]">
           {completed} {unit} done
@@ -241,8 +241,8 @@ export function QueueView({
     <div className="space-y-4">
       {/* Live Hardware & Lease Telemetry Bar */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="panel-surface rounded-md p-3.5 flex items-center justify-between">
-          <div>
+        <div className="panel-surface rounded-md p-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--ink-secondary)]">
               GPU Lease Allocation
             </div>
@@ -250,11 +250,11 @@ export function QueueView({
               {leasedGpuCount} leased · {hw ? `${hw.gpus_idle}/${hw.gpus} idle` : '—'}
             </div>
           </div>
-          <Cpu className="w-5 h-5 text-[var(--accent)]" />
+          <Cpu className="w-5 h-5 text-[var(--accent)] shrink-0" />
         </div>
 
-        <div className="panel-surface rounded-md p-3.5 flex items-center justify-between">
-          <div>
+        <div className="panel-surface rounded-md p-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--ink-secondary)]">
               Active Server Ports (GBENCH_SERVER_PORT)
             </div>
@@ -262,11 +262,11 @@ export function QueueView({
               {leasedPorts.length > 0 ? leasedPorts.join(', ') : 'None active'}
             </div>
           </div>
-          <Server className="w-5 h-5 text-[var(--accent)]" />
+          <Server className="w-5 h-5 text-[var(--accent)] shrink-0" />
         </div>
 
-        <div className="panel-surface rounded-md p-3.5 flex items-center justify-between">
-          <div>
+        <div className="panel-surface rounded-md p-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--ink-secondary)]">
               Docker Network Pool Budget
             </div>
@@ -278,7 +278,7 @@ export function QueueView({
                   : 'Docker unavailable'}
             </div>
           </div>
-          <Network className="w-5 h-5 text-[var(--accent)]" />
+          <Network className="w-5 h-5 text-[var(--accent)] shrink-0" />
         </div>
       </div>
 
@@ -325,7 +325,7 @@ export function QueueView({
 
       {/* Jobs Table + Live Telemetry Split */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        <div className="xl:col-span-7 panel-surface rounded-md overflow-hidden">
+        <div className="xl:col-span-7 min-w-0 panel-surface rounded-md overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs border-collapse">
               <thead>
@@ -361,18 +361,20 @@ export function QueueView({
                             : 'hover:bg-[var(--bg-elevated)]/40'
                         }`}
                       >
-                        <td className="py-2.5 px-3 max-w-[220px]">
-                          <div className="font-mono font-semibold text-[11px] truncate">
-                            {job.id}
-                          </div>
-                          <div className="font-mono text-[11px] text-[var(--ink-secondary)] truncate">
-                            {job.spec.models.join(', ') || job.spec.remote_endpoint || 'auto'}
-                          </div>
-                          {job.error && (
-                            <div className="text-[10px] font-mono text-[var(--rose)] truncate mt-0.5">
-                              {job.error}
+                        <td className="py-2.5 px-3">
+                          <div className="max-w-[220px]">
+                            <div className="font-mono font-semibold text-[11px] truncate">
+                              {job.id}
                             </div>
-                          )}
+                            <div className="font-mono text-[11px] text-[var(--ink-secondary)] truncate">
+                              {job.spec.models.join(', ') || job.spec.remote_endpoint || 'auto'}
+                            </div>
+                            {job.error && (
+                              <div className="text-[10px] font-mono text-[var(--rose)] truncate mt-0.5">
+                                {job.error}
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2.5 px-2 font-mono text-[11px]">{job.mode}</td>
                         <td className="py-2.5 px-2 space-y-1">
@@ -380,7 +382,7 @@ export function QueueView({
                           <JobProgressBlock job={job} />
                           {job.gcs_status && job.gcs_status !== 'none' && (
                             <div
-                              className={`text-[10px] font-mono ${
+                              className={`text-[10px] font-mono max-w-[260px] truncate ${
                                 job.gcs_error ? 'text-[var(--rose)]' : 'text-[var(--ink-secondary)]'
                               }`}
                               title={job.gcs_error ?? job.gcs_uri ?? undefined}
@@ -390,7 +392,7 @@ export function QueueView({
                             </div>
                           )}
                         </td>
-                        <td className="py-2.5 px-2 font-mono text-[10px] text-[var(--ink-secondary)]">
+                        <td className="py-2.5 px-2 font-mono text-[10px] text-[var(--ink-secondary)] whitespace-nowrap">
                           {job.lease ? (
                             <div>
                               <div>
@@ -483,7 +485,7 @@ export function QueueView({
           </div>
         </div>
 
-        <div className="xl:col-span-5">
+        <div className="xl:col-span-5 min-w-0">
           <LogViewer job={selectedJob} onOpenRun={onOpenRun} />
         </div>
       </div>
@@ -496,15 +498,15 @@ export function QueueView({
           aria-modal="true"
           aria-labelledby="cancel-dialog-title"
         >
-          <div className="panel-surface rounded-md max-w-md w-full p-5 space-y-4 shadow-xl">
+          <div className="panel-surface rounded-md max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl">
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-[var(--rose)] shrink-0 mt-0.5" />
-              <div>
+              <div className="min-w-0">
                 <h3 id="cancel-dialog-title" className="text-sm font-semibold">
                   Cancel {cancelTarget.status === 'running' ? 'Running' : 'Queued'} Job?
                 </h3>
                 <p className="text-xs text-[var(--ink-secondary)] mt-1">
-                  Job <code className="font-mono text-[var(--ink-primary)]">{cancelTarget.id}</code>{' '}
+                  Job <code className="font-mono text-[var(--ink-primary)] break-all">{cancelTarget.id}</code>{' '}
                   {cancelTarget.status === 'running'
                     ? 'will receive SIGTERM (and SIGKILL after grace period) across its process group, and its GPU/port leases will be released.'
                     : 'will be removed from the pending queue.'}
@@ -523,7 +525,7 @@ export function QueueView({
                 type="button"
                 disabled={busyAction === `cancel-${cancelTarget.id}`}
                 onClick={handleConfirmCancel}
-                className="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--rose)] text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                className="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--crimson)] text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
                 {busyAction === `cancel-${cancelTarget.id}`
                   ? 'Cancelling…'

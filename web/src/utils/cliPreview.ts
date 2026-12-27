@@ -25,6 +25,7 @@ export function createDefaultJobSpec(
     served_model_id: null,
     tokenizer_trust_remote_code: false,
     num_gpus: recommendedGpus ?? 1,
+    num_servers: null,
     tensor_parallel: null,
     gpus: null,
     max_model_len: null,
@@ -162,6 +163,7 @@ export function sanitizeSpecForMode(spec: JobSpec): JobSpec {
     ? {
         ...spec,
         num_gpus: null,
+        num_servers: null,
         tensor_parallel: null,
         gpus: null,
         max_model_len: null,
@@ -213,6 +215,7 @@ export function sanitizeSpecForMode(spec: JobSpec): JobSpec {
   };
 
   const clearedEvals = {
+    num_servers: null,
     evals: [],
     evals_only: false,
     max_output_tokens: null,

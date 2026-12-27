@@ -337,30 +337,30 @@ export function SuitePicker({
                   onClick={() =>
                     setCollapsed((prev) => ({ ...prev, [pillar.id]: !isCollapsed }))
                   }
-                  className="flex items-center gap-2 text-left text-xs font-semibold tracking-tight cursor-pointer"
+                  className="flex items-center gap-2 min-w-0 text-left text-xs font-semibold tracking-tight cursor-pointer"
                 >
                   {isCollapsed ? (
-                    <ChevronRight className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" />
                   ) : (
-                    <ChevronDown className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" />
                   )}
                   <span>{pillar.title}</span>
                   <span className="text-[11px] font-mono text-[var(--ink-secondary)]">
                     ({selectedInPillar}/{pillar.suites.length})
                   </span>
                 </button>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => togglePillar(pillar.suites, true)}
-                    className="px-2 py-0.5 rounded text-[10px] font-mono panel-surface hover:border-[var(--border-strong)] cursor-pointer"
+                    className="px-2 py-0.5 rounded text-[10px] font-mono panel-surface hover:border-[var(--border-strong)] whitespace-nowrap cursor-pointer"
                   >
                     Select All
                   </button>
                   <button
                     type="button"
                     onClick={() => togglePillar(pillar.suites, false)}
-                    className="px-2 py-0.5 rounded text-[10px] font-mono panel-surface hover:border-[var(--border-strong)] cursor-pointer"
+                    className="px-2 py-0.5 rounded text-[10px] font-mono panel-surface hover:border-[var(--border-strong)] whitespace-nowrap cursor-pointer"
                   >
                     Deselect All
                   </button>
@@ -386,7 +386,7 @@ export function SuitePicker({
                     return (
                       <label
                         key={name}
-                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-xs cursor-pointer transition-colors ${
+                        className={`flex flex-wrap items-center min-w-0 overflow-hidden gap-x-2 gap-y-1.5 px-2.5 py-1.5 rounded border text-xs cursor-pointer transition-colors ${
                           isExcludedByGuard
                             ? 'panel-surface border-[var(--border-hairline)] text-[var(--ink-muted)] opacity-55 line-through'
                             : checked
@@ -405,7 +405,7 @@ export function SuitePicker({
                             .join(' | ') || 'Click to toggle suite'
                         }
                       >
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0 max-w-full shrink-0">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -415,10 +415,10 @@ export function SuitePicker({
                           <span className="font-mono text-[11px] truncate">{name}</span>
                         </div>
 
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1 ml-auto shrink-0 max-w-full">
                           {meta?.tool_calling && (
                             <span
-                              className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--accent-soft)] text-[var(--accent)]"
+                              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[10px] font-mono bg-[var(--accent-soft)] text-[var(--accent)]"
                               title="Requires --tool-call-parser on local server"
                             >
                               <Wrench className="w-2.5 h-2.5" />
@@ -427,7 +427,7 @@ export function SuitePicker({
                           )}
                           {meta?.requires_image && (
                             <span
-                              className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]"
+                              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[10px] font-mono bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]"
                               title="Requires Docker and a local harness/evaluator image (see docs/evals/toolchains.md)"
                             >
                               <Container className="w-2.5 h-2.5" />
@@ -436,7 +436,7 @@ export function SuitePicker({
                           )}
                           {meta?.sandboxed && (
                             <span
-                              className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]"
+                              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[10px] font-mono bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]"
                               title="Per-task sandbox concurrency governed by --sandboxes"
                             >
                               <Box className="w-2.5 h-2.5" />
@@ -445,7 +445,7 @@ export function SuitePicker({
                           )}
                           {meta?.per_task_network && (
                             <span
-                              className="inline-flex items-center px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--amber-soft)] text-[var(--amber)]"
+                              className="inline-flex items-center px-1 py-0.5 rounded text-[10px] font-mono bg-[var(--amber-soft)] text-[var(--amber)]"
                               title="Creates 1 Docker network per concurrent sandbox"
                             >
                               <Network className="w-2.5 h-2.5" />
@@ -453,7 +453,7 @@ export function SuitePicker({
                           )}
                           {meta?.license_tier === 'non-commercial' && (
                             <span
-                              className="inline-flex items-center px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--rose-soft)] text-[var(--rose)]"
+                              className="inline-flex items-center px-1 py-0.5 rounded text-[10px] font-mono bg-[var(--rose-soft)] text-[var(--rose)]"
                               title={`Non-commercial license (${meta.license_id ?? 'cc-by-nc'})`}
                             >
                               NC
@@ -461,7 +461,7 @@ export function SuitePicker({
                           )}
                           {meta?.license_tier === 'copyleft' && (
                             <span
-                              className="inline-flex items-center px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--amber-soft)] text-[var(--amber)]"
+                              className="inline-flex items-center px-1 py-0.5 rounded text-[10px] font-mono bg-[var(--amber-soft)] text-[var(--amber)]"
                               title={`Copyleft license (${meta.license_id ?? 'gpl'})`}
                             >
                               GPL
@@ -469,7 +469,7 @@ export function SuitePicker({
                           )}
                           {meta?.gated && (
                             <span
-                              className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--amber-soft)] text-[var(--amber)]"
+                              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[10px] font-mono bg-[var(--amber-soft)] text-[var(--amber)]"
                               title="Gated or restricted upstream dataset"
                             >
                               <Lock className="w-2.5 h-2.5" />
@@ -478,7 +478,7 @@ export function SuitePicker({
                           )}
                           {meta?.named_only && (
                             <span
-                              className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--rose-soft)] text-[var(--rose)]"
+                              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[10px] font-mono bg-[var(--rose-soft)] text-[var(--rose)]"
                               title="Excluded from --evals all; runs only when explicitly selected"
                             >
                               <AlertTriangle className="w-2.5 h-2.5" />

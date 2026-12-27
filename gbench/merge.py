@@ -142,12 +142,17 @@ def load_shard_results(dirs: List[Path]) -> List[Tuple[Dict[str, Any], Dict[str,
             if not isinstance(result, dict) or result.get("benchmark_type", "eval") != "eval":
                 continue
             meta_path = path.parent / "metadata.json"
-            metadata = {}
-            if meta_path.is_file():
-                try:
-                    metadata = json.loads(meta_path.read_text(encoding="utf-8"))
-                except Exception:                                            # noqa: BLE001
-                    metadata = {}
+            try:
+                metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                # Standalone results can have no run metadata.
+                metadata = {}
+            except (OSError, ValueError) as e:
+                raise MergeError(
+                    f"{meta_path} is not readable JSON ({e})"
+                ) from e
+            if not isinstance(metadata, dict):
+                raise MergeError(f"{meta_path} must contain a JSON object")
             found.append((result, metadata, path))
     return found
 
@@ -187,7 +192,13 @@ def check_shards(key: Tuple[str, str, str], entries) -> int:
         if result.get("shard_applied") is False:
             raise MergeError(f"{path}: {suite} ran its full set on this node "
                              f"(shard_applied=false); its shards cannot be merged")
-        specs.append((int(m.group(1)), int(m.group(2)), result, metadata, path))
+        index, count = int(m.group(1)), int(m.group(2))
+        if not 1 <= index <= count:
+            raise MergeError(
+                f"{path}: invalid shard label {label!r} "
+                "(expected 1 <= index <= count)"
+            )
+        specs.append((index, count, result, metadata, path))
     counts = {n for _i, n, *_ in specs}
     if len(counts) != 1:
         raise MergeError(f"{suite} ({model}, {fmt}): shards of different counts {sorted(counts)}")

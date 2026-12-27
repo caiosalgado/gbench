@@ -18,7 +18,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gbench"
-version = "0.7.1"
+version = "0.8.0"
 description = "Open model performance and capability benchmarking suite"
 authors = [
     {name = "Luciano Martins", email = "lucianommartins@users.noreply.github.com"},
@@ -60,7 +60,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/google-deepmind/gbench"
 Repository = "https://github.com/google-deepmind/gbench"
-Documentation = "https://github.com/google-deepmind/gbench/tree/main/docs"
+Documentation = "https://google-deepmind.github.io/gbench/"
 Issues = "https://github.com/google-deepmind/gbench/issues"
 
 [project.optional-dependencies]

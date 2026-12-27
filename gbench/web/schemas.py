@@ -101,6 +101,7 @@ class JobSpec(BaseModel):
 
     # Local vLLM server / GPU controls
     num_gpus: Optional[int] = Field(default=None, ge=1, le=64)
+    num_servers: Optional[int] = Field(default=None, ge=1, le=64)
     tensor_parallel: Optional[int] = Field(default=None, ge=1, le=16)
     gpus: Optional[List[str]] = None
     max_model_len: Optional[int] = None

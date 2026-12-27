@@ -23,8 +23,8 @@ export function FieldHelp({ title, text }: FieldHelpProps) {
       const rect = btn.getBoundingClientRect();
       const popW = pop.offsetWidth || 288;
       const popH = pop.offsetHeight || 120;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
       const margin = 8;
 
       let left = rect.left;
@@ -53,7 +53,7 @@ export function FieldHelp({ title, text }: FieldHelpProps) {
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open]);
+  }, [open, title, text]);
 
   useEffect(() => {
     if (!open) return;
@@ -80,7 +80,7 @@ export function FieldHelp({ title, text }: FieldHelpProps) {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onPointerDown);
     };
-  }, [open]);
+  }, [open, title, text]);
 
   return (
     <>
@@ -107,7 +107,7 @@ export function FieldHelp({ title, text }: FieldHelpProps) {
             ref={popRef}
             role="dialog"
             aria-label={title}
-            className="fixed z-50 w-72 max-w-[calc(100vw-16px)] rounded-md panel-elevated border border-[var(--border-strong)] shadow-xl p-3 text-left"
+            className="fixed z-50 w-72 max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-y-auto rounded-md panel-elevated border border-[var(--border-strong)] shadow-xl p-3 text-left"
           >
             <div className="flex items-center justify-between gap-2 mb-1">
               <span className="text-[11px] font-mono font-semibold text-[var(--accent)] truncate">

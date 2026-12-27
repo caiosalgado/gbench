@@ -93,6 +93,7 @@ from gbench.web.security import (
 )
 
 _DEFAULT_STATIC_DIR = Path(__file__).resolve().parent / "static"
+_SSE_KEEPALIVE_SECONDS: float = 15.0
 _LOCAL_PRINCIPAL = Principal(
     id="local",
     display_name="Local Operator",
@@ -1160,11 +1161,46 @@ def create_app(
                 stream_iter = eff_qm.subscribe_log_events(
                     job_id, last_event_id=cursor
                 )
-            async for event in stream_iter:
-                safe_id = re.sub(r"[\r\n]+", "", str(event.cursor))
-                safe_line = re.sub(r"[\r\n]+", " ", event.line)
-                yield f"id: {safe_id}\ndata: {safe_line}\n\n"
-            yield "event: end\ndata: eof\n\n"
+            next_task: Optional[asyncio.Task[Any]] = None
+            try:
+                while True:
+                    if next_task is None:
+                        next_task = asyncio.create_task(
+                            stream_iter.__anext__()
+                        )
+                    keepalive_s = _SSE_KEEPALIVE_SECONDS
+                    if keepalive_s > 0:
+                        done, _ = await asyncio.wait(
+                            {next_task}, timeout=keepalive_s
+                        )
+                        if not done:
+                            yield ": keepalive\n\n"
+                            continue
+                    try:
+                        event = await next_task
+                    except StopAsyncIteration:
+                        next_task = None
+                        break
+                    next_task = None
+                    safe_id = re.sub(r"[\r\n]+", "", str(event.cursor))
+                    safe_line = re.sub(r"[\r\n]+", " ", event.line)
+                    yield f"id: {safe_id}\ndata: {safe_line}\n\n"
+                yield "event: end\ndata: eof\n\n"
+            finally:
+                if next_task is not None:
+                    if not next_task.done():
+                        next_task.cancel()
+                    elif not next_task.cancelled():
+                        next_task.exception()
+                    try:
+                        await next_task
+                    except (asyncio.CancelledError, StopAsyncIteration):
+                        pass
+                    except Exception:  # noqa: BLE001
+                        pass
+                aclose = getattr(stream_iter, "aclose", None)
+                if callable(aclose):
+                    await aclose()
 
         return StreamingResponse(
             _events(),

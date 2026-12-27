@@ -286,7 +286,10 @@ export function RunsView({
             </div>
             {gcs?.configured ? (
               <>
-                <div className="font-mono text-[11px] text-[var(--ink-primary)] truncate">
+                <div
+                  className="font-mono text-[11px] text-[var(--ink-primary)] truncate"
+                  title={`gs://${gcs.bucket}/${gcs.prefix}`}
+                >
                   gs://{gcs.bucket}/{gcs.prefix}
                 </div>
                 <div className="text-[11px] font-mono text-[var(--ink-secondary)] mt-0.5">
@@ -364,7 +367,7 @@ export function RunsView({
             />
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded panel-inset p-0.5" role="group" aria-label="Source filter">
+          <div className="inline-flex flex-wrap max-w-full items-center gap-1 rounded panel-inset p-0.5" role="group" aria-label="Source filter">
             {(
               [
                 ['all', `All (${runs.length})`],
@@ -376,7 +379,7 @@ export function RunsView({
                 key={key}
                 type="button"
                 onClick={() => setSourceFilter(key)}
-                className={`px-2.5 py-1 rounded text-[11px] font-mono transition-colors cursor-pointer ${
+                className={`px-2.5 py-1 rounded text-[11px] font-mono transition-colors cursor-pointer whitespace-nowrap ${
                   sourceFilter === key
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40'
                     : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
@@ -419,7 +422,7 @@ export function RunsView({
             <button
               type="button"
               onClick={() => onCompareRuns(selectedIds)}
-              className="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--accent)] text-slate-950 hover:bg-[var(--accent-hover)] flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] flex items-center gap-1.5 cursor-pointer"
             >
               <GitCompare className="w-3.5 h-3.5" />
               <span>Compare ({selectedIds.length})</span>
@@ -429,7 +432,7 @@ export function RunsView({
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="px-3 py-1.5 rounded text-xs font-mono panel-elevated hover:border-[var(--border-strong)] flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 rounded text-xs font-mono panel-elevated hover:border-[var(--border-strong)] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh Index</span>
@@ -447,13 +450,13 @@ export function RunsView({
                 : 'bg-[var(--amber-soft)] text-[var(--amber)] border-[var(--amber)]/30'
           }`}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             {syncNotice.res.status === 'synced' ? (
               <CheckCircle2 className="w-4 h-4 shrink-0" />
             ) : (
               <AlertTriangle className="w-4 h-4 shrink-0" />
             )}
-            <span>
+            <span className="min-w-0 break-all">
               Sync for <strong>{syncNotice.runId}</strong>: {syncNotice.res.status}
               {syncNotice.res.gcs_uri ? ` → ${syncNotice.res.gcs_uri}` : ''}
               {typeof syncNotice.res.uploaded_files === 'number'
@@ -465,7 +468,7 @@ export function RunsView({
           <button
             type="button"
             onClick={() => setSyncNotice(null)}
-            className="underline cursor-pointer"
+            className="underline cursor-pointer shrink-0"
           >
             Dismiss
           </button>
@@ -475,7 +478,7 @@ export function RunsView({
       {syncError && (
         <div className="rounded-md p-3 border bg-[var(--crimson-soft)] text-[var(--crimson)] border-[var(--crimson)]/30 text-xs font-mono flex items-center gap-2">
           <XCircle className="w-4 h-4 shrink-0" />
-          <span>{syncError}</span>
+          <span className="min-w-0 break-all">{syncError}</span>
         </div>
       )}
 
@@ -550,98 +553,107 @@ export function RunsView({
                           {run.host ?? 'unknown host'} · {run.started_at}
                         </div>
                       </td>
-                      <td className="py-2.5 px-2 font-mono text-[11px] max-w-[240px] truncate">
+                      <td
+                        className="py-2.5 px-2 font-mono text-[11px] max-w-[240px] truncate"
+                        title={run.models.length > 0 ? run.models.join(', ') : undefined}
+                      >
                         {run.models.length > 0 ? run.models.join(', ') : '—'}
                       </td>
                       <td
                         className="py-2.5 px-2 font-mono text-[11px]"
                         title={run.benchmark_mode ?? undefined}
                       >
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                           <span className="text-[var(--ink-primary)]">
                             {modeInfo.label}
                           </span>
                           {modeInfo.sub && (
-                            <span className="px-1.5 py-0.2 rounded text-[10px] panel-inset border border-[var(--border-hairline)] text-[var(--ink-secondary)]">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] panel-inset border border-[var(--border-hairline)] text-[var(--ink-secondary)]">
                               {modeInfo.sub}
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="py-2.5 px-2 space-x-1">
-                        {comp === true && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--emerald-soft)] text-[var(--emerald)]">
-                            Comparable
-                          </span>
-                        )}
-                        {comp === false && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--amber-soft)] text-[var(--amber)]">
-                            Non-Comparable
-                          </span>
-                        )}
-                        {failures > 0 && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--rose-soft)] text-[var(--rose)]">
-                            {failures} fail
-                          </span>
-                        )}
-                        {partialErrors > 0 && (
-                          <span
-                            className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--amber-soft)] text-[var(--amber)]"
-                            title="Completed with errors (partial-error caveat; score kept)"
-                          >
-                            {partialErrors} partial err
-                          </span>
-                        )}
+                      <td className="py-2.5 px-2">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {comp === true && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--emerald-soft)] text-[var(--emerald)] whitespace-nowrap">
+                              Comparable
+                            </span>
+                          )}
+                          {comp === false && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--amber-soft)] text-[var(--amber)] whitespace-nowrap">
+                              Non-Comparable
+                            </span>
+                          )}
+                          {failures > 0 && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--rose-soft)] text-[var(--rose)] whitespace-nowrap">
+                              {failures} fail
+                            </span>
+                          )}
+                          {partialErrors > 0 && (
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--amber-soft)] text-[var(--amber)] whitespace-nowrap"
+                              title="Completed with errors (partial-error caveat; score kept)"
+                            >
+                              {partialErrors} partial err
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2.5 px-2">
                         <SourceBadge source={run.source} />
                       </td>
                       <td className="py-2.5 px-2 font-mono text-[10px]">
-                        {run.gbench_commit && (
-                          <span className="text-[var(--ink-secondary)] mr-1.5">
-                            {run.gbench_commit.slice(0, 8)}
-                          </span>
-                        )}
-                        {run.tags.slice(0, 3).map((tag) => (
-                          <span
-                            key={tag}
-                            className="inline-block mr-1 px-1.5 py-0.2 rounded panel-inset text-[var(--ink-secondary)]"
-                          >
-                            {tag}
-                          </span>
-                        ))}
+                        <div className="flex flex-wrap items-center gap-1">
+                          {run.gbench_commit && (
+                            <span className="text-[var(--ink-secondary)]">
+                              {run.gbench_commit.slice(0, 8)}
+                            </span>
+                          )}
+                          {run.tags.slice(0, 3).map((tag) => (
+                            <span
+                              key={tag}
+                              className="inline-block px-1.5 py-0.5 rounded panel-inset text-[var(--ink-secondary)]"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
                       </td>
                       <td
-                        className="py-2.5 px-3 text-right space-x-1.5"
+                        className="py-2.5 px-3 text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {run.local_path && (
+                        <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                          {run.local_path && (
+                            <button
+                              type="button"
+                              disabled={
+                                syncingId === run.run_id ||
+                                !(gcs?.configured && gcs?.available)
+                              }
+                              title={
+                                gcs?.configured && gcs?.available
+                                  ? 'Run redact_tree() and upload to private GCS'
+                                  : 'Configure --gcs-bucket / GBENCH_GCS_BUCKET to sync'
+                              }
+                              onClick={() => handleSync(run.run_id)}
+                              className="px-2 py-1 rounded text-[10px] font-mono panel-elevated border border-[var(--border-hairline)] text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40 disabled:hover:border-[var(--border-hairline)] disabled:hover:text-[var(--ink-primary)] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <CloudUpload className="w-3 h-3" />
+                              <span>{syncingId === run.run_id ? 'Syncing…' : 'Sync'}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
-                            disabled={
-                              syncingId === run.run_id ||
-                              !(gcs?.configured && gcs?.available)
-                            }
-                            title={
-                              gcs?.configured && gcs?.available
-                                ? 'Run redact_tree() and upload to private GCS'
-                                : 'Configure --gcs-bucket / GBENCH_GCS_BUCKET to sync'
-                            }
-                            onClick={() => handleSync(run.run_id)}
-                            className="px-2 py-1 rounded text-[10px] font-mono panel-elevated border border-[var(--border-hairline)] text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40 disabled:hover:border-[var(--border-hairline)] disabled:hover:text-[var(--ink-primary)] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            onClick={() => onOpenRun(run.run_id)}
+                            className="px-2 py-1 rounded text-[10px] font-mono panel-elevated border border-[var(--border-hairline)] text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer transition-colors"
                           >
-                            <CloudUpload className="w-3 h-3" />
-                            <span>{syncingId === run.run_id ? 'Syncing…' : 'Sync'}</span>
+                            <span>Inspect</span>
+                            <ExternalLink className="w-3 h-3" />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onOpenRun(run.run_id)}
-                          className="px-2 py-1 rounded text-[10px] font-mono panel-elevated border border-[var(--border-hairline)] text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer transition-colors"
-                        >
-                          <span>Inspect</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </button>
+                        </div>
                       </td>
                     </tr>
                   );

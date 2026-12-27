@@ -42,6 +42,8 @@ It works with any OpenAI-compatible `/v1` server through `--remote-endpoint` (va
 
 ## Documentation
 
+Browse the searchable online docs at [google-deepmind.github.io/gbench](https://google-deepmind.github.io/gbench/).
+
 **Using gBench**
 
 - [Installation](https://github.com/google-deepmind/gbench/blob/main/docs/installation.md): requirements, a virtual environment or conda, and the optional installs per use.

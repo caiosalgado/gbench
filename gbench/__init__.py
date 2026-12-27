@@ -19,7 +19,7 @@ A modular benchmarking tool for evaluating open models served by vLLM or any
 OpenAI-compatible endpoint across text and multimodal workloads.
 """
 
-__version__ = "0.7.1"
+__version__ = "0.8.0"
 __author__ = "Luciano Martins, Frank Li"
 
 import os

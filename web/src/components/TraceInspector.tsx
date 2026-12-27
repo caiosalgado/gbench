@@ -49,18 +49,18 @@ export function TraceInspector({ runId, suite, model, onClose }: TraceInspectorP
   const pageEnd = Math.min(offset + PAGE_SIZE, total);
 
   return (
-    <div className="panel-surface rounded-md p-4 space-y-3">
+    <div className="panel-surface rounded-md p-4 space-y-3 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-        <div className="flex items-center gap-2">
-          <FileText className="w-4 h-4 text-[var(--accent)]" />
-          <h3 className="text-xs font-semibold uppercase tracking-wider">
+        <div className="flex items-center gap-2 min-w-0">
+          <FileText className="w-4 h-4 text-[var(--accent)] shrink-0" />
+          <h3 className="text-xs font-semibold uppercase tracking-wider min-w-0 [overflow-wrap:anywhere]">
             Sample Traces · <span className="font-mono text-[var(--accent)]">{suite}</span>
             {model && (
               <span className="font-mono text-[var(--ink-secondary)]"> · {model}</span>
             )}
           </h3>
           {data && (
-            <span className="text-[11px] font-mono text-[var(--ink-secondary)]">
+            <span className="text-[11px] font-mono text-[var(--ink-secondary)] shrink-0">
               {total === 0 ? '0 traces' : `${offset + 1}–${pageEnd} of ${total}`}
             </span>
           )}
@@ -121,15 +121,15 @@ export function TraceInspector({ runId, suite, model, onClose }: TraceInspectorP
           {data.traces.map((trace, idx) => {
             const ok = trace.ok ?? trace.correct ?? trace.passed;
             return (
-              <div key={offset + idx} className="panel-inset rounded p-3 space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-mono">
-                  <span className="text-[var(--ink-secondary)]">
+              <div key={offset + idx} className="panel-inset rounded p-3 space-y-2 min-w-0">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                  <span className="text-[var(--ink-secondary)] min-w-0 truncate">
                     Sample #{String(trace.sample_idx ?? offset + idx)}
                     {trace.category ? ` · ${String(trace.category)}` : ''}
                   </span>
                   {typeof ok === 'boolean' && (
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
                         ok
                           ? 'bg-[var(--emerald-soft)] text-[var(--emerald)]'
                           : 'bg-[var(--rose-soft)] text-[var(--rose)]'
@@ -140,7 +140,7 @@ export function TraceInspector({ runId, suite, model, onClose }: TraceInspectorP
                   )}
                 </div>
                 {/* Plain text rendering only via <pre> JSX child; never dangerouslySetInnerHTML */}
-                <pre className="text-[11px] font-mono whitespace-pre-wrap break-words text-[var(--ink-primary)] overflow-x-auto max-h-64 overflow-y-auto">
+                <pre className="text-[11px] font-mono whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--ink-primary)] overflow-x-auto max-h-64 overflow-y-auto">
                   {JSON.stringify(trace, null, 2)}
                 </pre>
               </div>

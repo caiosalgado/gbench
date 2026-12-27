@@ -10,10 +10,11 @@
   --border-strong: #344159;
   --ink-primary: #e6edf5;
   --ink-secondary: #8e9bb0;
-  --ink-muted: #64748b;
+  --ink-muted: #7c8ba1;
   --accent: #14b8a6;
   --accent-hover: #2dd4bf;
   --accent-soft: rgba(20, 184, 166, 0.14);
+  --accent-ink: #020618;
   --emerald: #10b981;
   --emerald-soft: rgba(16, 185, 129, 0.14);
   --amber: #f59e0b;
@@ -37,14 +38,15 @@
   --ink-primary: #0f172a;
   --ink-secondary: #475569;
   --ink-muted: #64748b;
-  --accent: #0d9488;
-  --accent-hover: #0f766e;
+  --accent: #0f766e;
+  --accent-hover: #115e59;
   --accent-soft: rgba(13, 148, 136, 0.12);
-  --emerald: #059669;
+  --accent-ink: #ffffff;
+  --emerald: #047857;
   --emerald-soft: rgba(5, 150, 105, 0.12);
-  --amber: #d97706;
+  --amber: #b45309;
   --amber-soft: rgba(217, 119, 6, 0.12);
-  --rose: #e11d48;
+  --rose: #be123c;
   --rose-soft: rgba(225, 29, 72, 0.12);
   --crimson: #dc2626;
   --crimson-soft: rgba(220, 38, 38, 0.12);
@@ -71,6 +73,11 @@ body,
 
 /* Promote fixed micro-px utility classes to rem so labels/badges scale
    proportionally with the fluid root font-size across screen resolutions. */
+.text-\[9px\] {
+  font-size: 0.625rem;
+  line-height: 0.875rem;
+}
+
 .text-\[10px\] {
   font-size: 0.6875rem;
   line-height: 1rem;
@@ -93,8 +100,7 @@ body {
 
 .font-mono,
 code,
-pre,
-.tabular-nums {
+pre {
   font-family: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas,
     "Liberation Mono", "Courier New", monospace;
   font-variant-numeric: tabular-nums;
@@ -105,36 +111,38 @@ pre,
 }
 
 /* Precision instrument surface helpers */
-.panel-surface {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-}
+@layer components {
+  .panel-surface {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+  }
 
-.panel-elevated {
-  background-color: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-}
+  .panel-elevated {
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-hairline);
+  }
 
-.panel-inset {
-  background-color: var(--bg-inset);
-  border: 1px solid var(--border-hairline);
-}
+  .panel-inset {
+    background-color: var(--bg-inset);
+    border: 1px solid var(--border-hairline);
+  }
 
-.input-instrument {
-  background-color: var(--bg-inset);
-  border: 1px solid var(--border-hairline);
-  color: var(--ink-primary);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
+  .input-instrument {
+    background-color: var(--bg-inset);
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-primary);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
 
-.input-instrument:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
+  .input-instrument:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
 
-.input-instrument::placeholder {
-  color: var(--ink-muted);
+  .input-instrument::placeholder {
+    color: var(--ink-muted);
+  }
 }
 
 /* Native <progress> styling (zero inline styles for strict style-src 'self' CSP) */
@@ -147,11 +155,11 @@ pre,
   border: none;
   border-radius: 9999px;
   overflow: hidden;
-  background-color: var(--bg-inset);
+  background-color: var(--border-hairline);
 }
 
 .gbench-progress::-webkit-progress-bar {
-  background-color: var(--bg-inset);
+  background-color: var(--border-hairline);
   border-radius: 9999px;
 }
 

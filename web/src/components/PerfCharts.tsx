@@ -4,6 +4,7 @@ import {
   BarChart,
   CartesianGrid,
   ComposedChart,
+  Legend,
   Line,
   ReferenceLine,
   ResponsiveContainer,
@@ -23,6 +24,21 @@ interface PerfChartsProps {
 type PerfBucket = 'serving_text' | 'serving_mm' | 'throughput' | 'stress';
 
 const CHART_CURSOR = { fill: 'rgba(148, 163, 184, 0.08)' };
+const BAR_CHART_MARGIN = { top: 8, right: 12, bottom: 4, left: 4 };
+
+function truncateChartLabel(v: string): string {
+  return v.length > 18 ? `${v.slice(0, 17)}…` : v;
+}
+
+function ChartEmptyState() {
+  return (
+    <div className="h-full w-full flex items-center justify-center text-center px-3">
+      <span className="text-[11px] font-mono text-[var(--ink-secondary)]">
+        No non-null metric values recorded.
+      </span>
+    </div>
+  );
+}
 
 function CvTierBadge({
   cv,
@@ -95,15 +111,27 @@ function ChartTooltip({
   label?: string | number;
 }) {
   if (!active || !payload || payload.length === 0) return null;
+  const hasLabel = label !== undefined && label !== null && String(label) !== '';
   return (
-    <div className="panel-surface rounded p-2.5 shadow-md text-[11px] font-mono space-y-1 border border-[var(--border-strong)]">
-      <div className="font-semibold text-[var(--ink-primary)] border-b border-[var(--border-hairline)] pb-1">
-        {String(label)}
-      </div>
+    <div className="panel-surface rounded p-2.5 shadow-md text-[11px] font-mono space-y-1 border border-[var(--border-strong)] max-w-[260px] break-words">
+      {hasLabel && (
+        <div className="font-semibold text-[var(--ink-primary)] border-b border-[var(--border-hairline)] pb-1">
+          {String(label)}
+        </div>
+      )}
       {payload.map((entry, idx) => (
         <div key={`${entry.name}-${idx}`} className="flex items-center justify-between gap-3">
-          <span className="text-[var(--ink-secondary)]">{entry.name}:</span>
-          <span className="text-[var(--ink-primary)] font-semibold">
+          <span className="flex items-center gap-1.5 text-[var(--ink-secondary)] min-w-0">
+            {entry.color && (
+              <span
+                className="w-2 h-2 rounded-xs shrink-0"
+                style={{ backgroundColor: entry.color }}
+                aria-hidden="true"
+              />
+            )}
+            <span>{entry.name}:</span>
+          </span>
+          <span className="text-[var(--ink-primary)] font-semibold shrink-0">
             {typeof entry.value === 'number' && Number.isFinite(entry.value)
               ? entry.value.toFixed(2)
               : '—'}
@@ -436,13 +464,17 @@ function ServingSection({
     };
   });
   const chartData = ensureUniqueLabels(rawRows);
+  const hasLatencyMetrics = chartData.some(
+    (d) => d.ttftMs !== null || d.tpotMs !== null || d.itlMs !== null,
+  );
+  const hasServingThroughput = chartData.some((d) => d.tokPerSec !== null);
 
   return (
     <div className="panel-surface rounded-md p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-        <div className="flex items-center gap-2">
-          <Gauge className="w-4 h-4 text-[var(--accent)]" />
-          <h3 className="text-xs font-semibold uppercase tracking-wider">
+        <div className="flex items-center gap-2 min-w-0">
+          <Gauge className="w-4 h-4 text-[var(--accent)] shrink-0" />
+          <h3 className="text-xs font-semibold uppercase tracking-wider min-w-0">
             {modality === 'multimodal'
               ? 'Serving Latency & Throughput — Multimodal'
               : 'Serving Latency & Throughput — Text'}
@@ -452,50 +484,61 @@ function ServingSection({
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <div className="panel-inset rounded p-3">
+        <div className="panel-inset rounded p-3 min-w-0">
           <div className="text-[11px] font-mono text-[var(--ink-secondary)] mb-2">
             TTFT / TPOT / ITL p50 (ms)
           </div>
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
-                />
-                <YAxis tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
-                <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
-                <Bar dataKey="ttftMs" name="TTFT (ms)" fill="#14b8a6" radius={[2, 2, 0, 0]} />
-                <Bar dataKey="tpotMs" name="TPOT (ms)" fill="#f59e0b" radius={[2, 2, 0, 0]} />
-                <Bar dataKey="itlMs" name="ITL (ms)" fill="#6366f1" radius={[2, 2, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {hasLatencyMetrics ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={BAR_CHART_MARGIN}>
+                  <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
+                    tickFormatter={truncateChartLabel}
+                  />
+                  <YAxis tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
+                  <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
+                  <Legend wrapperStyle={{ fontSize: 10 }} />
+                  <Bar dataKey="ttftMs" name="TTFT (ms)" fill="#14b8a6" radius={[2, 2, 0, 0]} />
+                  <Bar dataKey="tpotMs" name="TPOT (ms)" fill="#f59e0b" radius={[2, 2, 0, 0]} />
+                  <Bar dataKey="itlMs" name="ITL (ms)" fill="#6366f1" radius={[2, 2, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <ChartEmptyState />
+            )}
           </div>
         </div>
 
-        <div className="panel-inset rounded p-3">
+        <div className="panel-inset rounded p-3 min-w-0">
           <div className="text-[11px] font-mono text-[var(--ink-secondary)] mb-2">
             Output Throughput (tok/s)
           </div>
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
-                />
-                <YAxis tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
-                <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
-                <Bar
-                  dataKey="tokPerSec"
-                  name="Output tok/s"
-                  fill="#10b981"
-                  radius={[2, 2, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+            {hasServingThroughput ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={BAR_CHART_MARGIN}>
+                  <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
+                    tickFormatter={truncateChartLabel}
+                  />
+                  <YAxis tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
+                  <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
+                  <Bar
+                    dataKey="tokPerSec"
+                    name="Output tok/s"
+                    fill="#10b981"
+                    radius={[2, 2, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <ChartEmptyState />
+            )}
           </div>
         </div>
       </div>
@@ -584,14 +627,17 @@ function ThroughputSection({
     };
   });
   const chartData = ensureUniqueLabels(rawRows);
+  const hasOutTok = chartData.some((d) => d.outTokPerSec !== null);
   const hasTotalTok = chartData.some((d) => d.totalTokPerSec !== null);
+  const hasReqPerSec = chartData.some((d) => d.reqPerSec !== null);
+  const hasSecondaryThroughput = hasTotalTok || hasReqPerSec;
 
   return (
     <div className="panel-surface rounded-md p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-        <div className="flex items-center gap-2">
-          <Zap className="w-4 h-4 text-[var(--accent)]" />
-          <h3 className="text-xs font-semibold uppercase tracking-wider">
+        <div className="flex items-center gap-2 min-w-0">
+          <Zap className="w-4 h-4 text-[var(--accent)] shrink-0" />
+          <h3 className="text-xs font-semibold uppercase tracking-wider min-w-0">
             Offline Throughput Across Prompt/Output Geometries
           </h3>
         </div>
@@ -599,62 +645,72 @@ function ThroughputSection({
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <div className="panel-inset rounded p-3">
+        <div className="panel-inset rounded p-3 min-w-0">
           <div className="text-[11px] font-mono text-[var(--ink-secondary)] mb-2">
             Output Throughput (tok/s)
           </div>
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
-                />
-                <YAxis tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
-                <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
-                <Bar
-                  dataKey="outTokPerSec"
-                  name="Output tok/s"
-                  fill="#10b981"
-                  radius={[2, 2, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+            {hasOutTok ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={BAR_CHART_MARGIN}>
+                  <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
+                    tickFormatter={truncateChartLabel}
+                  />
+                  <YAxis tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
+                  <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
+                  <Bar
+                    dataKey="outTokPerSec"
+                    name="Output tok/s"
+                    fill="#10b981"
+                    radius={[2, 2, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <ChartEmptyState />
+            )}
           </div>
         </div>
 
-        <div className="panel-inset rounded p-3">
+        <div className="panel-inset rounded p-3 min-w-0">
           <div className="text-[11px] font-mono text-[var(--ink-secondary)] mb-2">
             {hasTotalTok ? 'Total Throughput (tok/s)' : 'Request Throughput (req/s)'}
           </div>
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
-                />
-                <YAxis tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
-                <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
-                {hasTotalTok ? (
-                  <Bar
-                    dataKey="totalTokPerSec"
-                    name="Total tok/s"
-                    fill="#14b8a6"
-                    radius={[2, 2, 0, 0]}
+            {hasSecondaryThroughput ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={BAR_CHART_MARGIN}>
+                  <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
+                    tickFormatter={truncateChartLabel}
                   />
-                ) : (
-                  <Bar
-                    dataKey="reqPerSec"
-                    name="Requests / s"
-                    fill="#38bdf8"
-                    radius={[2, 2, 0, 0]}
-                  />
-                )}
-              </BarChart>
-            </ResponsiveContainer>
+                  <YAxis tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
+                  <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
+                  {hasTotalTok ? (
+                    <Bar
+                      dataKey="totalTokPerSec"
+                      name="Total tok/s"
+                      fill="#14b8a6"
+                      radius={[2, 2, 0, 0]}
+                    />
+                  ) : (
+                    <Bar
+                      dataKey="reqPerSec"
+                      name="Requests / s"
+                      fill="var(--cli-flag)"
+                      radius={[2, 2, 0, 0]}
+                    />
+                  )}
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <ChartEmptyState />
+            )}
           </div>
         </div>
       </div>
@@ -665,10 +721,10 @@ function ThroughputSection({
             <tr className="border-b border-[var(--border-hairline)] text-[10px] font-mono uppercase text-[var(--ink-secondary)]">
               <th className="text-left py-2 px-2">Geometry / Campaign</th>
               <th className="text-left py-2 px-2">Modality</th>
-              <th className="text-right py-2 px-2">Out tok/s</th>
-              <th className="text-right py-2 px-2">Total tok/s</th>
-              <th className="text-right py-2 px-2">Req/s</th>
-              <th className="text-right py-2 px-2">Repeatability</th>
+              <th className="text-right py-2 px-2 whitespace-nowrap">Out tok/s</th>
+              <th className="text-right py-2 px-2 whitespace-nowrap">Total tok/s</th>
+              <th className="text-right py-2 px-2 whitespace-nowrap">Req/s</th>
+              <th className="text-right py-2 px-2 whitespace-nowrap">Repeatability</th>
             </tr>
           </thead>
           <tbody>
@@ -758,7 +814,7 @@ function StressSection({ records }: { records: SummaryRecord[] }) {
           certP99ItlMs: number | null;
           certSloPct: number | null;
         };
-        const chartData: StressChartRow[] = sweep.map((pt) => ({
+        const rawChartData: StressChartRow[] = sweep.map((pt) => ({
           arrivalQps: pt.arrivalQps,
           achievedQps: pt.achievedQps,
           p99TtftMs: pt.p99TtftMs,
@@ -772,7 +828,7 @@ function StressSection({ records }: { records: SummaryRecord[] }) {
         for (const cp of certPoints) {
           const existing =
             cp.arrivalQps !== null
-              ? chartData.find(
+              ? rawChartData.find(
                   (row) =>
                     row.arrivalQps === cp.arrivalQps &&
                     row.certP99TtftMs === null &&
@@ -785,7 +841,7 @@ function StressSection({ records }: { records: SummaryRecord[] }) {
             existing.certP99ItlMs = cp.p99ItlMs;
             existing.certSloPct = cp.sloPct;
           } else {
-            chartData.push({
+            rawChartData.push({
               arrivalQps: cp.arrivalQps,
               achievedQps: null,
               p99TtftMs: null,
@@ -798,11 +854,26 @@ function StressSection({ records }: { records: SummaryRecord[] }) {
             });
           }
         }
-        if (certPoints.length > 0) {
-          chartData.sort(
-            (a, b) => (a.arrivalQps ?? Infinity) - (b.arrivalQps ?? Infinity),
-          );
-        }
+        const chartData = rawChartData
+          .filter(
+            (row): row is StressChartRow & { arrivalQps: number } =>
+              row.arrivalQps !== null,
+          )
+          .sort((a, b) => a.arrivalQps - b.arrivalQps);
+        const hasStressLatency = chartData.some(
+          (d) =>
+            d.p99TtftMs !== null ||
+            d.p99ItlMs !== null ||
+            d.certP99TtftMs !== null ||
+            d.certP99ItlMs !== null,
+        );
+        const hasStressQpsSlo = chartData.some(
+          (d) =>
+            d.achievedQps !== null ||
+            d.sloPct !== null ||
+            d.certAchievedQps !== null ||
+            d.certSloPct !== null,
+        );
         const resPct = finiteOrNull(stress.certification?.resolution_pct);
         const ttftSlo = stress.ttft_threshold_ms ?? 5000;
         const itlSlo = stress.itl_threshold_ms ?? 200;
@@ -814,9 +885,9 @@ function StressSection({ records }: { records: SummaryRecord[] }) {
         return (
           <div key={`stress-${idx}`} className="panel-surface rounded-md p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-[var(--accent)]" />
-                <h3 className="text-xs font-semibold uppercase tracking-wider">
+              <div className="flex items-center gap-2 min-w-0">
+                <Activity className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider min-w-0">
                   Stress QPS Sweep · {stress.campaign || 'default'}{' '}
                   {isMm ? '(Multimodal)' : '(Text)'}
                 </h3>
@@ -891,127 +962,149 @@ function StressSection({ records }: { records: SummaryRecord[] }) {
 
             {chartData.length > 0 && (
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <div className="panel-inset rounded p-3">
+                <div className="panel-inset rounded p-3 min-w-0">
                   <div className="text-[11px] font-mono text-[var(--ink-secondary)] mb-2">
                     P99 TTFT &amp; P99 ITL vs Arrival Rate (req/s)
                   </div>
                   <div className="h-56 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={chartData}>
-                        <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
-                        <XAxis
-                          dataKey="arrivalQps"
-                          tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
-                        />
-                        <YAxis tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
-                        <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
-                        <ReferenceLine
-                          y={ttftSlo}
-                          stroke="#f43f5e"
-                          strokeDasharray="4 4"
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="p99TtftMs"
-                          name="P99 TTFT (ms)"
-                          stroke="#14b8a6"
-                          strokeWidth={2}
-                          dot={{ r: 3 }}
-                          connectNulls={certPoints.length > 0}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="p99ItlMs"
-                          name="P99 ITL (ms)"
-                          stroke="#f59e0b"
-                          strokeWidth={2}
-                          dot={{ r: 3 }}
-                          connectNulls={certPoints.length > 0}
-                        />
-                        {certPoints.length > 0 && (
-                          <Scatter
-                            dataKey="certP99TtftMs"
-                            name="Cert P99 TTFT (ms)"
-                            fill="#0f766e"
-                            shape="diamond"
+                    {hasStressLatency ? (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart data={chartData}>
+                          <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
+                          <XAxis
+                            dataKey="arrivalQps"
+                            type="number"
+                            domain={['dataMin', 'dataMax']}
+                            tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
                           />
-                        )}
-                        {certPoints.length > 0 && (
-                          <Scatter
-                            dataKey="certP99ItlMs"
-                            name="Cert P99 ITL (ms)"
-                            fill="#b45309"
-                            shape="diamond"
+                          <YAxis tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
+                          <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
+                          <Legend wrapperStyle={{ fontSize: 10 }} />
+                          <ReferenceLine
+                            y={ttftSlo}
+                            stroke="var(--rose)"
+                            strokeDasharray="4 4"
+                            ifOverflow="extendDomain"
+                            label={{
+                              value: `SLO ${ttftSlo}ms`,
+                              position: 'insideTopRight',
+                              fill: 'var(--rose)',
+                              fontSize: 10,
+                            }}
                           />
-                        )}
-                      </ComposedChart>
-                    </ResponsiveContainer>
+                          <Line
+                            type="monotone"
+                            dataKey="p99TtftMs"
+                            name="P99 TTFT (ms)"
+                            stroke="#14b8a6"
+                            strokeWidth={2}
+                            dot={{ r: 3 }}
+                            connectNulls={certPoints.length > 0}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey="p99ItlMs"
+                            name="P99 ITL (ms)"
+                            stroke="#f59e0b"
+                            strokeWidth={2}
+                            dot={{ r: 3 }}
+                            connectNulls={certPoints.length > 0}
+                          />
+                          {certPoints.length > 0 && (
+                            <Scatter
+                              dataKey="certP99TtftMs"
+                              name="Cert P99 TTFT (ms)"
+                              fill="var(--accent-hover)"
+                              shape="diamond"
+                            />
+                          )}
+                          {certPoints.length > 0 && (
+                            <Scatter
+                              dataKey="certP99ItlMs"
+                              name="Cert P99 ITL (ms)"
+                              fill="var(--amber)"
+                              shape="diamond"
+                            />
+                          )}
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <ChartEmptyState />
+                    )}
                   </div>
                 </div>
 
-                <div className="panel-inset rounded p-3">
+                <div className="panel-inset rounded p-3 min-w-0">
                   <div className="text-[11px] font-mono text-[var(--ink-secondary)] mb-2">
                     Achieved QPS &amp; %SLO Attainment
                   </div>
                   <div className="h-56 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={chartData}>
-                        <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
-                        <XAxis
-                          dataKey="arrivalQps"
-                          tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
-                        />
-                        <YAxis yAxisId="left" tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
-                        <YAxis
-                          yAxisId="right"
-                          orientation="right"
-                          domain={[0, 100]}
-                          tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
-                        />
-                        <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
-                        <Bar
-                          yAxisId="left"
-                          dataKey="achievedQps"
-                          name="Achieved QPS"
-                          fill="#14b8a6"
-                          radius={[2, 2, 0, 0]}
-                        />
-                        <Line
-                          yAxisId="right"
-                          type="monotone"
-                          dataKey="sloPct"
-                          name="SLO %"
-                          stroke="#10b981"
-                          strokeWidth={2}
-                          dot={{ r: 3 }}
-                          connectNulls={certPoints.length > 0}
-                        />
-                        {certPoints.length > 0 && (
-                          <Scatter
-                            yAxisId="left"
-                            dataKey="certAchievedQps"
-                            name="Cert Achieved QPS"
-                            fill="#0f766e"
-                            shape="diamond"
+                    {hasStressQpsSlo ? (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart data={chartData}>
+                          <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
+                          <XAxis
+                            dataKey="arrivalQps"
+                            type="number"
+                            domain={['dataMin', 'dataMax']}
+                            tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
                           />
-                        )}
-                        {certPoints.length > 0 && (
-                          <Scatter
+                          <YAxis yAxisId="left" tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }} />
+                          <YAxis
                             yAxisId="right"
-                            dataKey="certSloPct"
-                            name="Cert SLO %"
-                            fill="#047857"
-                            shape="diamond"
+                            orientation="right"
+                            domain={[0, 100]}
+                            tick={{ fontSize: 10, fill: 'var(--ink-secondary)' }}
+                            tickFormatter={(v: number) => `${v}%`}
                           />
-                        )}
-                      </ComposedChart>
-                    </ResponsiveContainer>
+                          <Tooltip content={<ChartTooltip />} cursor={CHART_CURSOR} />
+                          <Legend wrapperStyle={{ fontSize: 10 }} />
+                          <Bar
+                            yAxisId="left"
+                            dataKey="achievedQps"
+                            name="Achieved QPS"
+                            fill="#14b8a6"
+                            radius={[2, 2, 0, 0]}
+                          />
+                          <Line
+                            yAxisId="right"
+                            type="monotone"
+                            dataKey="sloPct"
+                            name="SLO %"
+                            stroke="#10b981"
+                            strokeWidth={2}
+                            dot={{ r: 3 }}
+                            connectNulls={certPoints.length > 0}
+                          />
+                          {certPoints.length > 0 && (
+                            <Scatter
+                              yAxisId="left"
+                              dataKey="certAchievedQps"
+                              name="Cert Achieved QPS"
+                              fill="var(--accent-hover)"
+                              shape="diamond"
+                            />
+                          )}
+                          {certPoints.length > 0 && (
+                            <Scatter
+                              yAxisId="right"
+                              dataKey="certSloPct"
+                              name="Cert SLO %"
+                              fill="var(--emerald)"
+                              shape="diamond"
+                            />
+                          )}
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <ChartEmptyState />
+                    )}
                   </div>
                 </div>
               </div>
             )}
 
-            {sweep.length > 0 && (
+            {tablePoints.length > 0 && (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs border-collapse font-mono">
                   <thead>
@@ -1178,7 +1271,7 @@ export function PerfCharts({ records, maxCvPercentThreshold = 5 }: PerfChartsPro
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setSelectedTab(tab.id)}
-                className={`px-3 py-1.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40'
                     : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)] border border-transparent'
@@ -1186,7 +1279,7 @@ export function PerfCharts({ records, maxCvPercentThreshold = 5 }: PerfChartsPro
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{tab.label}</span>
-                <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)]">
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)]">
                   {tab.count}
                 </span>
               </button>

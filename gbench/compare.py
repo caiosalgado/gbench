@@ -28,8 +28,8 @@ and no saved headline is changed.
   (docs/evals_roadmap.md, rule 6) and is counted in the report. Saved headlines
   leave unscored samples out, so a note says when the two numbers differ.
 * Every question 0 or 1 in both runs: the exact two-sided McNemar test and the
-  Bonett-Price interval. Otherwise: a sign-flip test and a percentile bootstrap
-  over questions, both seeded.
+  Bonett-Price interval. Otherwise: a finite-sample bounded-mean betting test
+  and interval, assuming independent question-level paired score differences.
 * p-values are Holm-adjusted over the suites compared. "A higher" / "B higher"
   needs an adjusted p below 0.05 and an interval (if there is one) without 0,
   also with the unscored samples left out. "no clear difference" is not proof
@@ -56,9 +56,8 @@ from .merge import (
 )
 
 ALPHA = 0.05
+_BETTING_STAKE = 0.9  # Fixed before observing scores.
 _Z95 = 1.959963984540054
-_RESAMPLES = 10_000
-_SEED = 83
 _NAMED = 5  # sample names quoted in a reason (the JSON lists them all)
 
 A_HIGHER, B_HIGHER = "A higher", "B higher"
@@ -114,45 +113,37 @@ def mcnemar_interval(wins: int, losses: int, n: int) -> Tuple[float, float]:
     return max(-1.0, up - down - half), min(1.0, up - down + half)
 
 
-def _batches(n: int) -> List[Tuple[int, int]]:
-    """_RESAMPLES draws of n values as array shapes of about 1M values each."""
-    rows = max(1, 1_000_000 // n)
-    full, rest = divmod(_RESAMPLES, rows)
-    return [(rows, n)] * full + ([(rest, n)] if rest else [])
-
-
-def sign_flip_p(diffs: Sequence[float]) -> float:
-    """Two-sided sign-flip p of a zero mean difference (seeded Monte Carlo)."""
-    d = np.asarray([x for x in diffs if x], dtype=float)
-    if not d.size:
-        return 1.0
-    rng = np.random.default_rng(_SEED)
-    observed = abs(float(d.sum())) - 1e-9
-    hits = sum(
-        int(
-            (np.abs((2 * rng.integers(0, 2, shape) - 1) @ d) >= observed).sum()
-        )
-        for shape in _batches(d.size)
-    )
-    return (hits + 1) / (_RESAMPLES + 1)
-
-
-def bootstrap_interval(
+def bounded_mean_test(
     diffs: Sequence[float],
-) -> Optional[Tuple[float, float]]:
-    """95% percentile bootstrap interval of the mean difference, resampling
-    questions (seeded). None when all differences are the same: resampling
-    then shows no spread, which is not a zero uncertainty."""
+) -> Tuple[float, Tuple[float, float]]:
+    """Finite-sample test and 95% CI for independent bounded paired means.
+
+    For fixed c = _BETTING_STAKE, products of (1+c*d)/(1+c*m)
+    and (1-c*d)/(1-c*m) are positive mean-one martingales under
+    a common conditional mean m. Invert their Markov bounds,
+    spending ALPHA/2 per tail. c < 1 prevents endpoint collapse.
+    """
     d = np.asarray(diffs, dtype=float)
-    if d.size < 2 or float(np.ptp(d)) < 1e-12:
-        return None
-    rng = np.random.default_rng(_SEED)
-    means = [
-        d[rng.integers(0, d.size, shape)].mean(axis=1)
-        for shape in _batches(d.size)
-    ]
-    low, high = np.percentile(np.concatenate(means), [2.5, 97.5])
-    return float(low), float(high)
+    if not d.size or not np.isfinite(d).all() or np.any(np.abs(d) > 1 + 1e-12):
+        raise ValueError(
+            "Paired score differences must be finite and in [-1, 1]"
+        )
+
+    d = np.clip(d, -1.0, 1.0)
+    c = _BETTING_STAKE
+    log_up = float(np.log1p(c * d).sum())
+    log_down = float(np.log1p(-c * d).sum())
+
+    strongest = max(log_up, log_down)
+    p_value = (
+        min(1.0, 2.0 * math.exp(-strongest))
+        if strongest > math.log(2.0) else 1.0
+    )
+
+    threshold = math.log(2.0 / ALPHA)
+    low = max(-1.0, math.expm1((log_up - threshold) / d.size) / c)
+    high = min(1.0, -math.expm1((log_down - threshold) / d.size) / c)
+    return p_value, (low, high)
 
 
 def holm(p_values: Sequence[float]) -> List[float]:
@@ -178,8 +169,8 @@ def paired_statistics(pairs: Sequence[Paired]) -> Dict[str, Any]:
         test, p_value = "mcnemar_exact", mcnemar_exact_p(wins, losses)
         interval = mcnemar_interval(wins, losses, n)
     else:
-        test, p_value = "sign_flip", sign_flip_p(diffs)
-        interval = bootstrap_interval(diffs)
+        test = "bounded_betting"
+        p_value, interval = bounded_mean_test(diffs)
     return {
         "questions": n,
         "score_a": round(sum(p.a for p in pairs) / n * 100.0, 2),
@@ -263,6 +254,24 @@ def _result_problem(result: Result) -> Optional[str]:
     return None
 
 
+def _merged_scaffold_ids(result: Result) -> Optional[Dict[str, str]]:
+    """Sharding changes the scaffold id, so --merge keeps one id per shard."""
+    if "scaffold_id" in result:
+        return None
+    n = result.get("merged_shards")
+    fields = result.get("merge_unreconciled_fields")
+    if not isinstance(n, int) or n < 2 or not isinstance(fields, dict):
+        return None
+    ids = fields.get("scaffold_id")
+    if not isinstance(ids, dict) or len(ids) != n:
+        return None
+    for i in range(1, n + 1):
+        sid = ids.get(f"{i}/{n}")
+        if not isinstance(sid, str) or not sid.strip():
+            return None
+    return ids
+
+
 def _condition_problems(a: Entry, b: Entry) -> List[str]:
     """The conditions in which the two results differ (empty: comparable). As
     in the web run comparison, the served model id is not one of them."""
@@ -279,7 +288,11 @@ def _condition_problems(a: Entry, b: Entry) -> List[str]:
         problems.append("different canonical_sync (the suite's code or data)")
     ids = [e[0].get("scaffold_id") for e in (a, b)]
     if not all(ids):
-        problems.append("a result records no scaffold_id")
+        shards = [_merged_scaffold_ids(e[0]) for e in (a, b)]
+        if not all(shards):
+            problems.append("a result records no scaffold_id")
+        elif shards[0] != shards[1]:
+            problems.append("different scaffold ids across shards")
     elif ids[0] != ids[1]:
         pinned = [_pinned(e) for e in (a, b)]
         fields = (

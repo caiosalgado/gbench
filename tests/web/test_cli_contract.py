@@ -759,3 +759,33 @@ def test_catalog_separates_requires_image_from_sandboxed_and_matches_toolchains(
     monkeypatch.setitem(SUITES, "_test_plugin_img", _plugin_runner)
     assert suite_requires_image("_test_plugin_img") is True
     assert suite_requires_image("_test_unknown_suite") is False
+
+
+def test_job_spec_num_servers_validation_and_not_in_argv():
+    default_spec = JobSpec(
+        mode="performance",
+        models=["google/gemma-4-E4B-it"],
+        num_gpus=1,
+    )
+    assert default_spec.num_servers is None
+
+    for valid in (1, 64):
+        spec = JobSpec(
+            mode="performance",
+            models=["google/gemma-4-E4B-it"],
+            num_gpus=1,
+            num_servers=valid,
+        )
+        assert spec.num_servers == valid
+        argv = build_argv(spec)
+        assert not any(a.startswith("--num-servers") for a in argv)
+        assert validate_job_spec(spec) == []
+
+    for invalid in (0, 65):
+        with pytest.raises(ValidationError):
+            JobSpec(
+                mode="performance",
+                models=["google/gemma-4-E4B-it"],
+                num_gpus=1,
+                num_servers=invalid,
+            )

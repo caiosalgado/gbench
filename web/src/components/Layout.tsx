@@ -109,7 +109,7 @@ export function Layout({
             </div>
           </button>
 
-          <nav className="flex items-center gap-1" aria-label="Primary">
+          <nav className="flex items-center gap-1 min-w-0 overflow-x-auto" aria-label="Primary">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = isNavActive(item.id);
@@ -118,16 +118,16 @@ export function Layout({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  className={`px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40'
                       : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)] border border-transparent'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span>{item.label}</span>
                   {item.badge && (
-                    <span className="ml-0.5 px-1.5 py-0.2 rounded text-[10px] font-mono bg-[var(--bg-elevated)] text-[var(--ink-primary)] border border-[var(--border-hairline)]">
+                    <span className="ml-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--bg-elevated)] text-[var(--ink-primary)] border border-[var(--border-hairline)]">
                       {item.badge}
                     </span>
                   )}
@@ -140,7 +140,7 @@ export function Layout({
         <div className="flex items-center gap-2 shrink-0">
           {hw && (
             <div
-              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-mono panel-inset border border-[var(--border-hairline)] text-[var(--ink-secondary)]"
+              className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-mono panel-inset border border-[var(--border-hairline)] text-[var(--ink-secondary)]"
               title={`${hw.cpu_cores} CPU cores · ${hw.ram_available_gb}/${hw.ram_total_gb} GB RAM`}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--ink-muted)] shrink-0" />
@@ -148,7 +148,9 @@ export function Layout({
               <span className="text-[var(--ink-primary)]">
                 {isRemoteOnlyDisplay
                   ? 'Remote-only mode'
-                  : `${hw.gpus_idle}/${hw.gpus} GPUs idle`}
+                  : hw.gpus === 0 && managedCompute
+                    ? 'Managed GPUs'
+                    : `${hw.gpus_idle}/${hw.gpus} GPUs idle`}
               </span>
               {!isRemoteOnlyDisplay && hw.gpu_total_vram_gb > 0 && (
                 <span>
@@ -175,7 +177,7 @@ export function Layout({
 
           {gcs && (
             <div
-              className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-mono panel-inset border border-[var(--border-hairline)] text-[var(--ink-secondary)]"
+              className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-mono panel-inset border border-[var(--border-hairline)] text-[var(--ink-secondary)]"
               title={
                 gcs.configured
                   ? `Private GCS: gs://${gcs.bucket}/${gcs.prefix}`
@@ -191,8 +193,10 @@ export function Layout({
                       : 'bg-[var(--ink-muted)]'
                 }`}
               />
-              <Cloud className="w-3 h-3" />
-              <span>{gcs.configured ? `gs://${gcs.bucket}` : 'Local Only'}</span>
+              <Cloud className="w-3 h-3 shrink-0" />
+              <span className="max-w-[160px] truncate">
+                {gcs.configured ? `gs://${gcs.bucket}` : 'Local Only'}
+              </span>
             </div>
           )}
 
@@ -215,7 +219,7 @@ export function Layout({
               {externalBadges.map((badge) => (
                 <span
                   key={badge}
-                  className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]"
+                  className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]"
                 >
                   {badge}
                 </span>
