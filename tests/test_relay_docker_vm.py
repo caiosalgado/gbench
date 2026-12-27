@@ -18,6 +18,7 @@ the containers get host.docker.internal, since a docker network's gateway is no 
 host. Elsewhere the gateway is both, as before."""
 
 import json
+import os
 import socket
 import subprocess
 import threading
@@ -34,6 +35,8 @@ from gbench.runners.eval_suites import mcp_bench as MB
 from gbench.runners.eval_suites import skillsbench as SB
 from gbench.runners.eval_suites import swe_agentic as SA
 from gbench.runners.eval_suites import swe_bench_pro as SP
+from gbench.runners.eval_suites import terminal_bench as TB
+from gbench.runners.eval_suites import ui_control_osworld as OS
 from gbench.runners.eval_suites import swebench_common as SC
 
 NAME = "host.docker.internal"
@@ -58,6 +61,7 @@ def gateway(monkeypatch):
 @pytest.fixture
 def vm(monkeypatch):
     monkeypatch.setattr(SC, "docker_in_vm", lambda: True)
+    monkeypatch.setattr(SC, "_SOCKET_GROUPS", {})
 
 
 @pytest.fixture
@@ -192,3 +196,54 @@ def test_the_bfcl_check_probes_the_name_and_listens_on_loopback(monkeypatch, gat
                         lambda name, host, port, docs: probed.append(host))
     assert BF._require_gateway_reachable("bfcl_v4_agentic", "docs") == NAME
     assert (probed, binds) == ([NAME], ["127.0.0.1"])
+
+
+def test_a_host_network_container_gets_the_name_of_this_host(vm, endpoint, binds):
+    relay = OS.model_endpoint_relay(endpoint, None)
+    try:
+        assert (urlsplit(relay.url).hostname, binds) == (NAME, ["127.0.0.1"])
+    finally:
+        relay.stop()
+
+
+def test_a_host_network_container_keeps_loopback_elsewhere(endpoint):
+    relay = OS.model_endpoint_relay(endpoint, None)
+    try:
+        assert urlsplit(relay.url).hostname == "127.0.0.1"
+    finally:
+        relay.stop()
+
+
+def test_the_socket_is_the_machines_in_a_vm(monkeypatch, vm):
+    monkeypatch.setattr(os.path, "exists", lambda p: False)
+    monkeypatch.setenv("DOCKER_HOST", "unix:///Users/u/.colima/default/docker.sock")
+    assert SC.docker_socket_exists()
+    assert not SC.docker_socket_exists("/Users/u/.colima/default/docker.sock")
+    assert TB.docker_socket_path() == (SC.DOCKER_SOCKET, "")
+    monkeypatch.setenv("DOCKER_HOST", "tcp://10.0.0.5:2375")
+    assert TB.docker_socket_path()[0] is None
+
+
+def test_the_socket_group_is_read_in_the_machine_once(monkeypatch, vm):
+    calls = []
+
+    def fake(argv, **kw):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "991\n", "")
+    monkeypatch.setattr(subprocess, "run", fake)
+    assert SC.docker_socket_group("img") == SC.docker_socket_group("img") == ["--group-add", "991"]
+    assert len(calls) == 1 and calls[0][calls[0].index("--entrypoint") + 1:][:2] == ["stat", "img"]
+    assert "never" in calls[0]
+
+
+def test_an_unreadable_socket_group_adds_nothing_and_is_asked_again(monkeypatch, vm):
+    monkeypatch.setattr(subprocess, "run",
+                        lambda argv, **kw: subprocess.CompletedProcess(argv, 1, "", "no stat"))
+    assert SC.docker_socket_group("img") == [] and SC._SOCKET_GROUPS == {}
+
+
+def test_the_socket_group_is_this_hosts_elsewhere(tmp_path):
+    sock = tmp_path / "docker.sock"
+    sock.write_text("")
+    assert SC.docker_socket_group("img", str(sock)) == ["--group-add", str(sock.stat().st_gid)]
+    assert SC.docker_socket_group("img", str(tmp_path / "absent")) == []

@@ -131,7 +131,8 @@ from .limit_plan import eval_limit_plan
 from .sampling import stratified_sample
 from .sandbox import credential_free_env
 from .swebench_common import (
-    AGENT_INFRA, NO_REPORT, NO_VERDICT, EndpointRelay, harness_errors_text, host_pull_images,
+    AGENT_INFRA, NO_REPORT, NO_VERDICT, EndpointRelay, container_host, docker_socket_exists,
+    docker_socket_group, harness_errors_text, host_pull_images,
     image_pull_summary, infra_required, mark_harness_error, record_harness_errors,
     relay_result_reasons, scaffold_error_harness_reason, scored_headline, trace_patch,
     withhold_on_error,
@@ -493,7 +494,7 @@ def check_mswe_agent_prerequisites() -> Tuple[bool, str]:
     image = mswe_agent_image()
     build = (f"Build it LOCALLY (gbench never pulls it):\n  docker build -t {image} -f "
              "gbench/docker/mswe_agent.Dockerfile gbench/docker\nSee " + DOCS_URL)
-    if not os.path.exists(_DOCKER_SOCKET):
+    if not docker_socket_exists(_DOCKER_SOCKET):
         return False, (f"{_DOCKER_SOCKET} does not exist; MSWE-agent starts each instance image "
                        "on the host daemon through it. " + build)
     try:
@@ -533,10 +534,7 @@ def mswe_agent_command(workdir: str, name: str, relay_url: str) -> List[str]:
            "-e", f"OPENAI_API_BASE_URL={relay_url}"]
     if hasattr(os, "getuid"):
         cmd += ["--user", f"{os.getuid()}:{os.getgid()}"]
-        try:
-            cmd += ["--group-add", str(os.stat(_DOCKER_SOCKET).st_gid)]
-        except OSError:
-            pass
+        cmd += docker_socket_group(mswe_agent_image(), _DOCKER_SOCKET)
     return cmd + [mswe_agent_image(), f"{_MSWE_ROOT}/venv/bin/python",
                   "/opt/gbench/mswe_agent_run.py", "--spec", "/mswe/spec.json"]
 
@@ -874,7 +872,7 @@ def _run_agentic(model_name: str, base_url: str, concurrency: int, enable_thinki
     from .base import endpoint_api_key
     # the endpoint's key (VLLM_API_KEY, else OPENAI_API_KEY; a placeholder is no key), added by
     # the relay outside the agent containers
-    relay = EndpointRelay(base_url, "127.0.0.1", key=endpoint_api_key(),
+    relay = EndpointRelay(base_url, container_host("127.0.0.1"), key=endpoint_api_key(),
                           body_fields=body, name="mswe-agent-relay",
                           timeout_s=timeouts.relay_s,
                           client_timeout_suspect_s=timeouts.suspect_s()).start()

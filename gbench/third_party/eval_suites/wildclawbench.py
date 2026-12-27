@@ -151,7 +151,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import container_guard
 from .gemini_budget import GEMINI_THINKING_ALLOWANCE
 from .limit_plan import eval_limit_plan
-from .swebench_common import EndpointRelay, infra_required, prereqs_path
+from .swebench_common import EndpointRelay, container_host, infra_required, prereqs_path
 
 logger = logging.getLogger(__name__)
 
@@ -1188,7 +1188,7 @@ def run_wildclawbench(
             # The temperature and the chat template's thinking switch on every chat-completions
             # request (relay_body_fields; OpenClaw sends no switch: 2026-10-11 smoke run).
             temperature_relay = ThinkingSwitchRelay(
-                task_endpoint, "127.0.0.1",
+                task_endpoint, container_host("127.0.0.1"),
                 key=None if model_key == "dummy" else model_key,
                 body_fields=relay_body_fields(bool(enable_thinking), applied_temperature[0]),
                 name="wildclawbench-temperature-relay",

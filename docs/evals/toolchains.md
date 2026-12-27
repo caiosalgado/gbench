@@ -200,11 +200,11 @@ into the containers. Point `TMPDIR` at a directory under your home before a run 
 `mkdir -p ~/.cache/gbench-tmp && export TMPDIR=~/.cache/gbench-tmp`), or the containers see them
 empty.
 
-This does not cover a container on `--network host` that reaches gBench's relay at `127.0.0.1`: there
-the host network is the virtual machine's. The model relay works that way in the Harbor suites
-(`terminal_bench`, `terminal_bench_4`, `terminal_bench_science`, `deepswe`, `chartography`,
-`complex_constraints`, `swe_atlas_qna`) and in `multi_swe_bench`, `swe_bench_live`, `swe_lancer` and
-`ui_control_osworld`; `wildclawbench` has such a relay too.
+A container on `--network host` gets the same name: there the host network, and so `127.0.0.1`, is the
+virtual machine's. The Docker socket that a harness container mounts is the machine's
+`/var/run/docker.sock` too, so gBench does not look for that file on the Mac, and reads its group
+from a short-lived container of the harness image. The Docker CLI must still reach the daemon
+(`docker info`).
 
 ## Cloud VMs: the metadata server
 

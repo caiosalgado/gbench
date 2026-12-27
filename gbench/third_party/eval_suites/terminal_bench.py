@@ -967,7 +967,8 @@ def docker_socket_path() -> Tuple[Optional[str], str]:
     if not host or host == _DEFAULT_DOCKER_HOST:
         return _DOCKER_SOCKET, ""
     if host.startswith("unix://") and len(host) > len("unix://"):
-        return host[len("unix://"):], ""
+        # In a virtual machine (macOS) the daemon mounts its own socket, not this host's forward.
+        return (_DOCKER_SOCKET if swebench_common.docker_in_vm() else host[len("unix://"):]), ""
     scheme = host.split("://", 1)[0] if "://" in host else "non-unix"
     return None, (f"{source} points the docker CLI at a {scheme}:// daemon endpoint; Harbor runs "
                   "in the harness container and drives the daemon through a unix socket mounted "
@@ -1011,7 +1012,7 @@ def check_terminal_bench_prerequisites() -> Tuple[bool, str]:
     socket_path, why = docker_socket_path()
     if socket_path is None:
         return False, why
-    if not os.path.exists(socket_path):
+    if not swebench_common.docker_socket_exists(socket_path):
         return False, (f"{socket_path} does not exist; Harbor runs in the harness container "
                        "and starts the task containers through that socket, mounted into it.")
     _VERIFIED_SOCKET["path"] = socket_path
@@ -1080,10 +1081,7 @@ def _container_command(argv: Sequence[str], *, jobs_dir: Optional[str] = None,
     if hasattr(os, "getuid"):
         cmd += ["--user", f"{os.getuid()}:{os.getgid()}"]
         if docker_socket:
-            try:
-                cmd += ["--group-add", str(os.stat(_socket_source()).st_gid)]
-            except OSError:
-                pass
+            cmd += swebench_common.docker_socket_group(harbor_image(), _socket_source())
     if docker_socket:
         cmd += ["-v", f"{_socket_source()}:{_DOCKER_SOCKET}"]
     if jobs_dir:
@@ -2027,8 +2025,9 @@ def run_terminal_bench(
         # --max-output-tokens, no smoke stop and no request-shape check reached Terminus-2's
         # requests); the relay adds the key only when there is one.
         key = endpoint_api_key()
-        relay = swebench_common.EndpointRelay(endpoint, "127.0.0.1", key=key,
-                                              name=f"{suite.replace('_', '-')}-model-relay")
+        relay = swebench_common.EndpointRelay(
+            endpoint, swebench_common.container_host("127.0.0.1"), key=key,
+            name=f"{suite.replace('_', '-')}-model-relay")
         # a Terminus-2 turn sends no max_tokens and may run to the end of the window: the
         # relay outlasts the client's own timeout (model_client_timeout)
         relay.TIMEOUT_S = max(swebench_common.EndpointRelay.TIMEOUT_S, 6 * 60 * 60,

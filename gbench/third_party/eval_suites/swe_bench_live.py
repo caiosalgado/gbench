@@ -152,7 +152,8 @@ from .sampling import allocate_limit
 from .sandbox import credential_free_env
 from .swebench_common import (
     AGENT_INFRA, CONTEXT_OVERFLOW_RE, NO_REPORT, NO_VERDICT, EndpointRelay,
-    _pinned_snapshot_rows, execute_swebench, harness_errors_text, host_pull_images,
+    _pinned_snapshot_rows, container_host, docker_socket_exists, docker_socket_group,
+    execute_swebench, harness_errors_text, host_pull_images,
     image_pull_summary, infra_required, load_swe_samples, mark_harness_error,
     pinned_swe_snapshot, record_harness_errors, relay_failure_count, relay_result_reasons,
     repeated_ids_record, row_total_headline, scaffold_error_harness_reason, scored_headline,
@@ -1251,10 +1252,7 @@ def launch_harness_command(
            "-e", f"PYTHONPATH={MAIN_PYTHONPATH}", "-e", "HOME=/tmp", "-e", "PYTHONUNBUFFERED=1"]
     if hasattr(os, "getuid"):
         cmd += ["--user", f"{os.getuid()}:{os.getgid()}"]
-        try:
-            cmd += ["--group-add", str(os.stat("/var/run/docker.sock").st_gid)]
-        except OSError:
-            pass
+        cmd += docker_socket_group(_image())
     if threads and threads > 0:
         shim = os.path.abspath(swe_thread_cap.__file__)
         cmd += ["-v", f"{shim}:{shim}:ro"]
@@ -1521,7 +1519,7 @@ def check_sweagent_prerequisites() -> Tuple[bool, str]:
     image = sweagent_image()
     build = (f"Build it LOCALLY (gbench never pulls it):\n  docker build -t {image} -f "
              "gbench/docker/sweagent_for_eval.Dockerfile gbench/docker\nSee " + DOCS_URL)
-    if not os.path.exists(_DOCKER_SOCKET):
+    if not docker_socket_exists(_DOCKER_SOCKET):
         return False, (f"{_DOCKER_SOCKET} does not exist; SWE-agent starts each instance image "
                        "on the host daemon through it. " + build + _linux_tabs_hint())
     try:
@@ -1616,10 +1614,7 @@ def sweagent_command(instances_path: str, out_dir: str, model_name: str, relay_u
            "-w", out_dir, "-e", "HOME=/tmp", "-e", "OPENAI_API_KEY=EMPTY"]
     if hasattr(os, "getuid"):
         cmd += ["--user", f"{os.getuid()}:{os.getgid()}"]
-        try:
-            cmd += ["--group-add", str(os.stat(_DOCKER_SOCKET).st_gid)]
-        except OSError:
-            pass
+        cmd += docker_socket_group(sweagent_image(), _DOCKER_SOCKET)
     return cmd + [sweagent_image(), f"{_SWEAGENT_ROOT}/venv/bin/sweagent", "run-batch",
                   "--config", f"{_SWEAGENT_ROOT}/{SWEAGENT_CONFIG}",
                   "--agent.model.name", f"openai/{model_name}",
@@ -2401,8 +2396,8 @@ def _sweagent_tab(setting: str, rows: Sequence[Dict[str, Any]], scorer, metrics:
     # The relay's per-request limit; SWE-agent's client waits that plus a margin (run_sweagent).
     timeouts = swe_agentic.agent_request_timeouts(run_max_tokens)
     out_dir = swe_agentic.agent_output_dir("swe_bench_live")
-    relay = EndpointRelay(base_url, "127.0.0.1", key=_endpoint_key(), body_fields=body,
-                          name="swe-live-sweagent-relay", timeout_s=timeouts.relay_s,
+    relay = EndpointRelay(base_url, container_host("127.0.0.1"), key=_endpoint_key(),
+                          body_fields=body, name="swe-live-sweagent-relay", timeout_s=timeouts.relay_s,
                           client_timeout_suspect_s=timeouts.suspect_s()).start()
     try:
         traces = run_sweagent(tasks, rows, model_name, relay.url, concurrency,

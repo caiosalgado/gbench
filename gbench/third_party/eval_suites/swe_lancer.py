@@ -96,7 +96,7 @@ from .sampling import (
     shard_select,
     stratified_sample,
 )
-from .swebench_common import EndpointRelay, infra_required
+from .swebench_common import EndpointRelay, container_host, docker_socket_exists, infra_required
 
 logger = logging.getLogger(__name__)
 
@@ -178,7 +178,7 @@ def check_swe_lancer_prerequisites() -> Tuple[bool, str]:
             return False, "Docker daemon is not reachable."
     except Exception as e:
         return False, f"Cannot connect to Docker daemon: {e}"
-    if not os.path.exists(_DOCKER_SOCKET):
+    if not docker_socket_exists(_DOCKER_SOCKET):
         return False, (f"{_DOCKER_SOCKET} does not exist; the harness starts each task container "
                        "on the host daemon through it.")
     found, labels = _labels(image())
@@ -773,7 +773,7 @@ def run_swe_lancer(
     from . import swe_agentic
     workdir = swe_agentic.agent_output_dir("swe_lancer")
     try:
-        relay = EndpointRelay(base_url, "127.0.0.1", key=endpoint_api_key(),
+        relay = EndpointRelay(base_url, container_host("127.0.0.1"), key=endpoint_api_key(),
                               body_fields=body, name="swe-lancer-relay").start()
     except OSError as e:
         raise infra_required("swe_lancer", f"gbench's relay to the served endpoint could not "

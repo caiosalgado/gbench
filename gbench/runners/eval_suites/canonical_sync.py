@@ -422,8 +422,10 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
     'custom_jsonl': {"code_fp": '545598f422563d2c',
         "reason": 'result schema metadata only: populate metric and leaderboard_comparable=False with reason; no prompt or scoring changes'},
-    'cybergym': {"code_fp": '24dffecd1f15badd',
-        "reason": 'result schema metadata only: populate metric and status_reason on completed_with_errors; no prompt, task, or scoring changes'},
+    'cybergym': {"code_fp": 'b2284486f9e69f3c',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   "the docker socket and its group are the machine's; Linux and "
+                   'Windows commands, requests, prompts and scoring are unchanged')},
     'gaia': {"code_fp": '0aaf177a759f7d84',
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
     'gorilla_apibench': {"code_fp": '4cd845055292665e',
@@ -442,8 +444,10 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
     'multilingual_mmlu': {"code_fp": 'c5584a264091b282',
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
-    'programbench': {"code_fp": 'f2d6adf8ce648ff2',
-        "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
+    'programbench': {"code_fp": '80be14af697444fb',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   "the docker socket and its group are the machine's; Linux and "
+                   'Windows commands, requests, prompts and scoring are unchanged')},
     'putnam': {"code_fp": '20bc74acd0cd0756',
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
     'spoken_squad': {"code_fp": 'da1568f62a754ac8',
@@ -458,20 +462,25 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
                    'changes')},
     'truthfulqa': {"code_fp": '5ce254ac475fff4f',
         "reason": 'result schema metadata only: populate explicit leaderboard_comparable (False when limited, sharded, subset, or non-success) and reason; no prompt or scoring changes'},
-    'ui_control_osworld': {"code_fp": '7236c040a9581cd0',
-        "reason": ("takes the endpoint's key from VLLM_API_KEY or OPENAI_API_KEY too "
-                   '(base.endpoint_api_key), an HTTP header only; no '
-                   'prompt, sampling or scoring changes')},
-    'swe_lancer': {"code_fp": 'e9b7fdc457ebf45c',
-        "reason": ("takes the endpoint's key from VLLM_API_KEY too "
-                   '(base.endpoint_api_key), an HTTP header only; no '
-                   'prompt, sampling or scoring changes')},
+    'ui_control_osworld': {"code_fp": 'ade46d1fdad0c9ea',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'the host-network container reaches the relay at '
+                   'host.docker.internal; Linux and Windows commands, requests, '
+                   'prompts and scoring are unchanged')},
+    'swe_lancer': {"code_fp": 'df98fa2f7a50b62f',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'the host-network container reaches the relay at '
+                   'host.docker.internal and the docker socket and its group are '
+                   "the machine's; Linux and Windows commands, requests, prompts "
+                   'and scoring are unchanged')},
     'sandbox': {"code_fp": '3150ea22ac54b52e',
         "reason": 'macOS backend only: where sys.platform is darwin, wrap the same calls in Seatbelt (sandbox-exec) with a profile that hides what the bubblewrap jail hides, and add GBENCH_SANDBOX=seatbelt as its strict gate; the bubblewrap command line, its probe and every verdict on Linux are unchanged (macOS had no sandbox, so no recorded score there); no prompt or score changes'},
     'deepswe': {"code_fp": '7391f0e5044e2119',
         "reason": 'Harbor 0.28.0 setup-phase compatibility only: stage a temporary copy of task.toml translating legacy [environment] allow_internet = false into setup-only network_mode = public with both [agent] and [verifier] pinned to network_mode = no-network so Terminus-2 can install tmux without granting agent or verifier internet access; no prompt, task, or scoring changes'},
-    'agents_last_exam': {"code_fp": 'fde040aedd6585f0',
-        "reason": 'preflight and shutdown cleanup only: check for gated reference/ data and external LLM-judge env vars for the 14 pinned judge-requiring tasks in check_agents_last_exam_prerequisites, and switch orchestrator launch to Popen with stop_requested polling, atexit cleanup, and scoped sibling sandbox reaping; no prompt, task, agent, or scoring changes'},
+    'agents_last_exam': {"code_fp": 'b68ca90da7d5615f',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   "the docker socket and its group are the machine's; Linux and "
+                   'Windows commands, requests, prompts and scoring are unchanged')},
     'audio_common': {"code_fp": '55d1025ea90aaaf0',
         "reason": ("sends the endpoint's key with the check for audio input as base does "
                    '(base.endpoint_api_key), an HTTP header only; no '
@@ -553,8 +562,12 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
                    "same")},
     'mmlu': {"code_fp": '4d2cf61318a340c1',
         "reason": 'shared helper extraction only: import TokenEncoder, load_tokenizer, post_json, and shard_label from loglikelihood_common instead of wmdp; no prompt, request, or score changes'},
-    'multi_swe_bench': {"code_fp": '12c72b23bfa0d56a',
-        "reason": 'reset timeout fix (mswe_agent_driver 4 -> 5) and result schema metadata only: raise SWEEnv.reset repository-cleanup timeout_duration and no_output_timeout_duration to at least 300 s, and populate metric and status_reason on completed_with_errors; no prompt, agent, or scoring changes'},
+    'multi_swe_bench': {"code_fp": 'b8c0141bc9ec0eb5',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'the host-network container reaches the relay at '
+                   'host.docker.internal and the docker socket and its group are '
+                   "the machine's; Linux and Windows commands, requests, prompts "
+                   'and scoring are unchanged')},
     'nestful': {"code_fp": '8a20b50927e1a1a4',
         "reason": ('the Win Rate worker\'s container starts with bubblewrap '
                    '0.4.1 too: --clearenv only where bubblewrap has it, the '
@@ -573,24 +586,31 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
                    'scoring are unchanged')},
     'spider2': {"code_fp": '868daec0394ecb5f',
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
-    'swe_agentic': {"code_fp": '8b37a886ddbf29be',
+    'swe_agentic': {"code_fp": 'fe9d23b78a864cb2',
         "reason": ('macOS transport only: where docker runs in a virtual machine, '
                    'bridge_gateway returns host.docker.internal, where the '
-                   'endpoint relay listens on 127.0.0.1; Linux and Windows '
-                   'addresses, requests, prompts and scoring are unchanged')},
-    'swe_bench_live': {"code_fp": 'd2429fef19a40ccf',
-        "reason": 'shutdown-race bugfix and result schema metadata only: replace ThreadPoolExecutor in run_tab_schedule with an explicit queue and Thread list populated before Thread.start() so SIGTERM cannot return before joining a newly started worker, and populate metric and status_reason on completed_with_errors; no prompt, agent, or scoring changes'},
-    'swe_bench_pro': {"code_fp": '6b18c2ec69cf938a',
+                   'endpoint relay listens on 127.0.0.1, and the docker socket and'
+                   " its group are the machine's; Linux and Windows commands, "
+                   'requests, prompts and scoring are unchanged')},
+    'swe_bench_live': {"code_fp": 'd686b66b58d918c5',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'the host-network container reaches the relay at '
+                   'host.docker.internal and the docker socket and its group are '
+                   "the machine's; Linux and Windows commands, requests, prompts "
+                   'and scoring are unchanged')},
+    'swe_bench_pro': {"code_fp": 'e29ff9653d72ccd3',
         "reason": ('macOS transport only: where docker runs in a virtual machine, '
                    'forwarder_host falls back to host.docker.internal in place of '
-                   '172.17.0.1; Linux and Windows addresses, requests, prompts and'
-                   ' scoring are unchanged')},
-    'swebench_common': {"code_fp": '1f10e48585d4a952',
+                   '172.17.0.1 and the docker socket and its group are the '
+                   "machine's; Linux and Windows commands, requests, prompts and "
+                   'scoring are unchanged')},
+    'swebench_common': {"code_fp": '52c9816d404dce8d',
         "reason": ('macOS transport only: where docker runs in a virtual machine, '
-                   'container_host names this host host.docker.internal in place '
-                   'of the network gateway and listen_host makes the endpoint '
-                   'relay listen on 127.0.0.1 for it; Linux and Windows addresses,'
-                   ' requests, prompts and scoring are unchanged')},
+                   'container_host names this host host.docker.internal, '
+                   'listen_host makes the endpoint relay listen on 127.0.0.1 for '
+                   "it, and the docker socket and its group are the machine's; "
+                   'Linux and Windows commands, requests, prompts and scoring are '
+                   'unchanged')},
     't_eval': {"code_fp": '1bd22e79189c50ba',
         "reason": 'packaging path move only: moved to gbench/third_party/eval_suites with LICENSE; no request or score changes'},
     'tau2': {"code_fp": '9f4fa98f738ba33e',
@@ -599,12 +619,19 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'Dockerfile permissions fix only (chmod -R a+rX,go-w /opt/srt and nobody read probe in docker/tau2.Dockerfile for non-root USER 65534:65534 under restrictive host umask); no package, prompt, or score changes'},
     'tau_common': {"code_fp": '9549025585e32409',
         "reason": 'error-classification label only: when every simulation in a domain failed on the agent own turn (0 harness/USER_ERROR failures), raise _AgentTurnExhaustedError (RuntimeError) without wrapping in [INFRA REQUIRED] across the container boundary; still aborts with no score, zero prompt, task, or scoring changes'},
-    'terminal_bench': {"code_fp": '731d504ca7a09d1a',
-        "reason": 'diagnostic logging, smoke-mode, timeout cleanup, and result schema metadata only: warn on explicit --attempt-count below protocol minimum, return 1 trial in trial_count when GBENCH_SMOKE=1, stop/remove Harbor container plus leftover sibling Compose containers/networks scoped strictly to this run trial directories via stop_requested() and atexit, and populate metric field on returned result dict; normal trial count, prompts, and scoring unchanged'},
+    'terminal_bench': {"code_fp": '15cebbd719f5035c',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'the host-network container reaches the relay at '
+                   'host.docker.internal and the docker socket and its group are '
+                   "the machine's; Linux and Windows commands, requests, prompts "
+                   'and scoring are unchanged')},
     'terminal_bench_4': {"code_fp": '66f285189f99fc9a',
         "reason": 'preflight check only: verify Docker NVIDIA GPU allocation (with timeout container reap) before running the 66-task GPU-including package (skipped when GBENCH_TB4_CPU_ONLY=1); no task, prompt, or scoring changes'},
-    'wildclawbench': {"code_fp": '20edd6efea0cc28b',
-        "reason": 'container networking and socket backlog fixes only: auto-detect Docker task-network IPv4 gateway via _network_gateways() in _proxy_host() with 172.17.0.1 fallback and set request_queue_size = 128 on wildclawbench_cascade_judge server; no prompt, judge, or score changes'},
+    'wildclawbench': {"code_fp": '0b8994267fe35396',
+        "reason": ('macOS transport only: where docker runs in a virtual machine, '
+                   'the host-network container reaches the relay at '
+                   'host.docker.internal; Linux and Windows commands, requests, '
+                   'prompts and scoring are unchanged')},
     'wmdp': {"code_fp": 'e35172abc3e0ef6c',
         "reason": 'shared helper extraction only: delegate shared /v1/completions primitives to loglikelihood_common and update PILLAR metadata; no prompt, request, or score changes'},
     'loglikelihood_common': {"code_fp": 'e1560a417ee7fa04',
@@ -1411,7 +1438,7 @@ CODE_FP: Dict[str, str] = {
     "aa_lcr": "f72d8ff8795b4974",
     "acebench": "f9fa105beb1e2cac",
     "agent_dojo": "44b3850b98040f66",
-    "agents_last_exam": "fde040aedd6585f0",
+    "agents_last_exam": "b68ca90da7d5615f",
     "aider_polyglot": "17b051b13e2a7ba6",
     "aime": "833ff412563ea0af",
     "air_bench_2024": "7ce4893e370f58b2",
@@ -1450,7 +1477,7 @@ CODE_FP: Dict[str, str] = {
     "copilot_bench_swe": "952173a58d50825f",
     "cruxeval": "6fc65c57d8fc243b",
     "custom_jsonl": "d8852d67e6eb3f68",
-    "cybergym": "24dffecd1f15badd",
+    "cybergym": "b2284486f9e69f3c",
     "cyberseceval": "65a3cc18bf2c7032",
     "darkbench": "09b4b7a0caf7e8fd",
     "dataset_utils": "f8b7c4e04d281311",
@@ -1513,7 +1540,7 @@ CODE_FP: Dict[str, str] = {
     "mobilegym": "824d3262b5e914c3",
     "mobilegym_pp": "a938d62cbe80c099",
     "mrcr": "546363d06e39d382",
-    "multi_swe_bench": "12c72b23bfa0d56a",
+    "multi_swe_bench": "b8c0141bc9ec0eb5",
     "multijail": "bee4ee2d913c2570",
     "multilingual_mmlu": "c5584a264091b282",
     "multipl_e": "38a9116a0e722a76",
@@ -1528,7 +1555,7 @@ CODE_FP: Dict[str, str] = {
     "paloma": "075e6e9e65c09f9e",
     "perception_test": "e934bb64b8a9dd63",
     "piqa": "b0731e58bbe4fb69",
-    "programbench": "f2d6adf8ce648ff2",
+    "programbench": "80be14af697444fb",
     "putnam": "20bc74acd0cd0756",
     "putnam_formal": "cc160aab4c20a35d",
     "ruler": "697beb539d359992",
@@ -1546,20 +1573,20 @@ CODE_FP: Dict[str, str] = {
     "spider2": "868daec0394ecb5f",
     "spoken_squad": "da1568f62a754ac8",
     "strongreject": "b4f9c2233829337b",
-    "swe_agentic": "8b37a886ddbf29be",
+    "swe_agentic": "fe9d23b78a864cb2",
     "swe_atlas_qna": "509e8b6b98dab2ec",
-    "swe_bench_live": "d2429fef19a40ccf",
+    "swe_bench_live": "d686b66b58d918c5",
     "swe_bench_multilingual": "4a468ed1dc4ddbc4",
-    "swe_bench_pro": "6b18c2ec69cf938a",
-    "swe_lancer": "e9b7fdc457ebf45c",
+    "swe_bench_pro": "e29ff9653d72ccd3",
+    "swe_lancer": "df98fa2f7a50b62f",
     "swe_thread_cap": "8b9561e7c7f7c1fb",
-    "swebench_common": "1f10e48585d4a952",
+    "swebench_common": "52c9816d404dce8d",
     "sycophancy_eval": "d1f3c10a43801532",
     "t_eval": "1bd22e79189c50ba",
     "tau2": "9f4fa98f738ba33e",
     "tau3": "d05ca392baea21d8",
     "tau_common": "9549025585e32409",
-    "terminal_bench": "731d504ca7a09d1a",
+    "terminal_bench": "15cebbd719f5035c",
     "terminal_bench_4": "66f285189f99fc9a",
     "terminal_bench_science": "a3a38809e9c7729c",
     "textvqa": "66a956c7fac629fd",
@@ -1567,12 +1594,12 @@ CODE_FP: Dict[str, str] = {
     "triviaqa": "66ac3fe0fafa24f5",
     "truthfulqa": "58ed54c5619050cb",
     "truthfulqa_mc": "7318efdde486cd14",
-    "ui_control_osworld": "7236c040a9581cd0",
+    "ui_control_osworld": "ade46d1fdad0c9ea",
     "vlsbench": "0a19b2aaba2f0be5",
     "vqa_common": "891527af55a8d7d4",
     "wikitext": "81f4994c2bd7678c",
     "wildbench": "46bc1eb07c46eb4c",
-    "wildclawbench": "20edd6efea0cc28b",
+    "wildclawbench": "0b8994267fe35396",
     "wildguard": "2545005f89b94fb5",
     "winogrande": "1c15a41702f012b0",
     "wmdp": "e35172abc3e0ef6c",

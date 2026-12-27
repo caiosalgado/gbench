@@ -114,7 +114,7 @@ from . import swebench_common
 from .base import (ENDPOINT_KEY_ENVS, SHARD_REASON, current_shard, endpoint_api_key,
                    record_shard, resolve_temperature)
 from .limit_plan import eval_limit_plan
-from .swebench_common import EndpointRelay, infra_required
+from .swebench_common import EndpointRelay, container_host, infra_required
 
 logger = logging.getLogger(__name__)
 
@@ -314,7 +314,7 @@ def model_endpoint_relay(model_endpoint: str, key: Optional[str],
     one) is set on every model request."""
     body = {"temperature": float(temperature)} if temperature is not None else None
     try:
-        relay = EndpointRelay(model_endpoint, "127.0.0.1", key=key, body_fields=body,
+        relay = EndpointRelay(model_endpoint, container_host("127.0.0.1"), key=key, body_fields=body,
                               name="osworld-model-relay")
     except ValueError as e:
         raise infra_required("ui_control_osworld", f"the model endpoint {model_endpoint!r} is not "

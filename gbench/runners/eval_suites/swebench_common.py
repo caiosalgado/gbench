@@ -809,10 +809,7 @@ def make_swebench_scorer(
                    "-v", f"{workdir}:{workdir}:rw", "-w", workdir]
             if harness_v5 and hasattr(os, "getuid"):
                 cmd += ["--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp"]
-                try:
-                    cmd += ["--group-add", str(os.stat("/var/run/docker.sock").st_gid)]
-                except OSError:
-                    pass
+                cmd += docker_socket_group(harness_image)
             if os.path.isdir(hf_home):
                 cmd += ["-v", f"{hf_home}:{hf_home}:rw", "-e", f"HF_HOME={hf_home}"]
             if os.environ.get("HF_TOKEN"):
@@ -2261,7 +2258,8 @@ def docker_in_vm() -> bool:
 
 def container_host(gateway: str) -> str:
     """The host a container reaches this host at, given its network's gateway: the gateway, or
-    DOCKER_VM_HOST where docker runs in a virtual machine."""
+    DOCKER_VM_HOST where docker runs in a virtual machine. A container on the host network passes
+    "127.0.0.1": in a virtual machine that is the machine's loopback, not this host's."""
     return DOCKER_VM_HOST if docker_in_vm() else gateway
 
 
@@ -2270,6 +2268,43 @@ def listen_host(bind_host: str) -> str:
     127.0.0.1 for DOCKER_VM_HOST where docker runs in a virtual machine (it forwards that name to
     this host's loopback)."""
     return "127.0.0.1" if bind_host == DOCKER_VM_HOST and docker_in_vm() else bind_host
+
+
+#: The docker daemon's socket on the machine it runs on.
+DOCKER_SOCKET = "/var/run/docker.sock"
+#: {image: the group options docker_socket_group found with it}.
+_SOCKET_GROUPS: Dict[str, List[str]] = {}
+
+
+def docker_socket_exists(path: str = DOCKER_SOCKET) -> bool:
+    """Whether the daemon's socket can be mounted from `path`. Where docker runs in a virtual
+    machine a mount's source is a path of the machine, whose daemon always has DOCKER_SOCKET, and
+    this host may have no such file."""
+    return path == DOCKER_SOCKET if docker_in_vm() else os.path.exists(path)
+
+
+def docker_socket_group(image: str, path: str = DOCKER_SOCKET) -> List[str]:
+    """The `docker run` options that put a container's user in the group of the socket mounted from
+    `path`, [] when it cannot be read. Where docker runs in a virtual machine the group is the
+    machine's, read by `stat` in a container of `image` (never pulled, no network)."""
+    if not docker_in_vm():
+        try:
+            return ["--group-add", str(os.stat(path).st_gid)]
+        except OSError:
+            return []
+    if image not in _SOCKET_GROUPS:
+        try:
+            r = subprocess.run(["docker", "run", "--rm", "--pull", "never", "--network", "none",
+                                "-v", f"{path}:{DOCKER_SOCKET}:ro", "--entrypoint", "stat", image,
+                                "-c", "%g", DOCKER_SOCKET],
+                               capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return []
+        gid = (r.stdout or "").strip()
+        if r.returncode != 0 or not gid.isdigit():
+            return []
+        _SOCKET_GROUPS[image] = ["--group-add", gid]
+    return list(_SOCKET_GROUPS[image])
 
 
 class EndpointRelay:

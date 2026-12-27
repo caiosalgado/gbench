@@ -60,7 +60,9 @@ from . import gemini_relay
 from .limit_plan import eval_limit_plan
 from .sampling import parse_shard, shard_select, stratified_sample
 from . import swebench_common
-from .swebench_common import EndpointRelay, infra_required
+from .swebench_common import (
+    EndpointRelay, docker_socket_exists, docker_socket_group, infra_required,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -402,7 +404,7 @@ def check_agents_last_exam_prerequisites(
             return False, f"Docker daemon is not reachable (see {DOCS_URL})."
     except Exception as e:
         return False, f"Cannot connect to Docker daemon: {e} (see {DOCS_URL})."
-    if not os.path.exists(_DOCKER_SOCKET):
+    if not docker_socket_exists(_DOCKER_SOCKET):
         return False, f"{_DOCKER_SOCKET} does not exist (see {DOCS_URL})."
     img = image()
     found, labels = _image_labels(img)
@@ -589,10 +591,7 @@ def build_docker_command(
     ]
     if hasattr(os, "getuid"):
         cmd.extend(["--user", f"{os.getuid()}:{os.getgid()}"])
-        try:
-            cmd.extend(["--group-add", str(os.stat(_DOCKER_SOCKET).st_gid)])
-        except OSError:
-            pass
+        cmd += docker_socket_group(img or image(), _DOCKER_SOCKET)
     # Upstream ale_run's Docker provider publishes each sibling sandbox's Cua
     # server on 127.0.0.1:0 and connects to http://127.0.0.1:<port>, so the
     # orchestrator must remain on --network host; telemetry is disabled via
