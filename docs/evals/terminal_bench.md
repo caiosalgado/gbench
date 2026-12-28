@@ -343,6 +343,21 @@ the model's outcome ones included.
   `exception_note` saying so, `exceptions_kept_as_model_outcome` counts them by type, and
   `status_reason` names them (informational: the status stays as the harness errors make it; a
   merged run names the union's).
+- **A terminal that died by itself** (also `harness_error: "exception"`, with the exception
+  `AgentTerminalDiedError`). When the tmux session in the task container is gone, Harbor's agent
+  loop stops in silence and the verifier scores the unfinished work, usually 0. gBench's patch
+  looks again (after 1, 2 and 4 seconds) before believing the terminal is dead, then looks for
+  what ended it. The trial stays the model's outcome when the model typed a kill (`kill`,
+  `pkill`, `tmux`, `reboot`, ...), when its shell ended by itself (`exit`, Ctrl-D, `set -e`, a
+  sourced script: Harbor's recorder says so in the terminal's log), when tmux still runs but its
+  socket is gone (`rm -rf /tmp/*`), when the container had an out-of-memory kill, and when the
+  container no longer answers. With none of these the patch raises `AgentTerminalDiedError`:
+  Harbor reruns the trial (up to 3 times), and a last attempt that ends the same way is left out
+  of the score whatever its reward. A trial Harbor stopped in silence that stays the model's 0
+  carries `terminal_note`, `terminals_ended_as_model_outcome` counts them and `status_reason`
+  names them. One limit: a script of the task that kills the terminal when the model runs it looks
+  like a kill from outside, so that trial is retried and left out. When Harbor instead raised tmux's `RuntimeError`, the trial is the exception case above. With
+  `GBENCH_TB_SALVAGE_PATCH=0` only that note is left.
 - **DNS failures during the run.** A trial that did not pass, whose verifier output
   (`verifier/test-stdout.txt` in Harbor's trial directory) shows a package host under
   `ubuntu.com`, `debian.org`, `astral.sh`, `github.com`, `githubusercontent.com`, `pypi.org`,
@@ -378,7 +393,7 @@ removes it.
 | `GBENCH_TB_TURN_MAX_TOKENS` | `0` (Terminus-2 sends none) | a per-turn `max_tokens` that Terminus-2 itself sends on its LLM calls. At `0` Terminus-2 sends no `max_tokens`, and gBench's relay sends the run's `--max-output-tokens` (none with `GBENCH_AGENT_MAX_TOKENS_FROM_RUN=0`). It replaces the run's `--max-output-tokens`, because the relay fills only requests that carry none. A value (e.g. `32768` with `--thinking`, paired with `GBENCH_TB_PARSER=xml`) is an opt-in backstop for a slow endpoint, where one uncapped turn can use most of a task's agent budget; non-canonical. |
 | `GBENCH_TB_TIMEOUT_MULTIPLIER` | `1.0` | multiplies Harbor's per-task agent timeout (`--agent-timeout-multiplier`). The leaderboard requires `1.0`; another value (for a slow local endpoint) is non-canonical. The verifier timeout is never scaled. |
 | `GBENCH_TB_CONTAINER_THREADS` | `0` (none) | opt-in thread cap (`OMP/OPENBLAS/MKL/NUMEXPR/VECLIB/RAYON_NUM_THREADS`) injected into the agent's shell (`--agent-env`) and the verifier's environment (`--verifier-env`). Tasks pin `cpus=1`, but `nproc` still reports the host's cores, so a runtime can oversubscribe; the leaderboard requires no resource overrides, so any value is non-canonical. |
-| `GBENCH_TB_SALVAGE_PATCH` | *(on)* | the coercion of Harbor's XML-salvage return value (reachable only with `GBENCH_TB_PARSER=xml` and a turn cap), mounted read-only into the harness container and installed before Harbor's CLI starts. `0` runs the image's `harbor` unpatched. |
+| `GBENCH_TB_SALVAGE_PATCH` | *(on)* | gBench's two fixes to Harbor: the coercion of its XML-salvage return value (reachable only with `GBENCH_TB_PARSER=xml` and a turn cap) and the check for a terminal that died by itself (every run, see above), mounted read-only into the harness container and installed before Harbor's CLI starts. `0` runs the image's `harbor` unpatched. |
 | `GBENCH_TB_KEEP_JOBS_DIR` | *(unset)* | keep Harbor's jobs dir (`result.json` / `trial.log` / `agent/trajectory.json`) for diagnosis. A path keeps there; `1` keeps in a temp dir; unset keeps only on failure. |
 
 ## Leaderboard comparability
