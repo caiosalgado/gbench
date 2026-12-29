@@ -295,6 +295,45 @@ def test_the_local_endpoint_is_used_and_no_server_is_started(tmp_path, served):
         16384
 
 
+def _window_seen_by_terminal_bench(config, listing):
+    """(run knob, Harbor's model_info, recorded window, its source) of a stubbed terminal_bench."""
+    from gbench.runners.eval_suites.base import get_run_knob
+    from gbench.runners.eval_suites.terminal_bench import harbor_model_info
+    seen = {}
+
+    def suite(**kw):
+        seen["knob"], seen["info"] = get_run_knob("max_model_len"), harbor_model_info(0, 4096)
+        return _ok(**kw)
+    out = _run(config, {"terminal_bench": suite}, listing=listing)
+    seen["source"] = out[0].get("served_max_model_len_source")
+    return seen["knob"], seen["info"], out[0]["run_shape"]["served_max_model_len"], seen["source"]
+
+
+def test_max_model_len_is_the_window_of_a_remote_endpoint_that_lists_none(tmp_path):
+    config = _cfg(tmp_path, remote_endpoint="http://127.0.0.1:1/v1", evals=["terminal_bench"],
+                  max_model_len_explicit=65536)
+    knob, info, recorded, source = _window_seen_by_terminal_bench(config, [{"id": "org/m"}])
+    assert (knob, recorded, source) == (65536, 65536, "--max-model-len")
+    assert info["max_input_tokens"] == 65536 - 4096      # not Harbor's 1,000,000 fallback
+
+
+def test_the_listed_window_wins_over_max_model_len(tmp_path):
+    config = _cfg(tmp_path, remote_endpoint="http://127.0.0.1:1/v1", evals=["terminal_bench"],
+                  max_model_len_explicit=65536)
+    knob, info, recorded, source = _window_seen_by_terminal_bench(config, LOCAL)
+    assert (knob, recorded, source) == (32768, 32768, None)
+    assert info["max_input_tokens"] == 32768 - 4096
+
+
+@pytest.mark.parametrize("explicit", [None, -1])
+def test_no_window_is_made_up_from_a_campaign_or_a_previous_run(tmp_path, explicit):
+    from gbench.runners.eval_suites import base
+    base._RUN_KNOBS["max_model_len"] = 8192              # the previous model's window
+    config = _cfg(tmp_path, remote_endpoint="http://127.0.0.1:1/v1", evals=["terminal_bench"],
+                  max_model_len=4096, max_model_len_explicit=explicit)
+    assert _window_seen_by_terminal_bench(config, [{"id": "org/m"}]) == (None, None, None, None)
+
+
 def test_a_direct_caller_without_an_endpoint_gets_a_native_server(tmp_path):
     config = _cfg(tmp_path)
     calls = []

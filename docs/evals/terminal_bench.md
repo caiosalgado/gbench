@@ -269,8 +269,9 @@ hidden_cap_removed}`); results from before 2026-10-11 are not comparable on long
 Additionally, for local/vLLM models not in LiteLLM's static model table, Harbor 0.28.0 falls back
 to a 1,000,000-token context limit, preventing Terminus-2's proactive summarization and reactive
 unwinding from firing before vLLM rejects overflowing prompts with HTTP 400. When the served
-endpoint reports `max_model_len`, gBench passes `--agent-kwarg model_info=...` (applied across all
-Harbor suites via `run_harbor_suite`) with `max_input_tokens` equal to `max_model_len` minus the
+endpoint reports `max_model_len`, or `--max-model-len` gives the window of an endpoint that does
+not, gBench passes `--agent-kwarg model_info=...` (applied across all Harbor suites via
+`run_harbor_suite`) with `max_input_tokens` equal to that window minus the
 per-turn output budget (`GBENCH_TB_TURN_MAX_TOKENS` or the relay's `--max-output-tokens`) and
 `max_output_tokens` equal to that budget, recorded under `model_info` on the result.
 

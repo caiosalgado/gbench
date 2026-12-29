@@ -141,8 +141,8 @@ answer).
   scipy the suite hard-errors (`infra_required`) before generation. `json_repair` 0.44.1 ships
   with gBench (vendored, see Judge above); nothing needs to be installed for it.
 - The served context window: read from the server (`GET /v1/models`); set
-  `GBENCH_BEAM_128K_WINDOW` (tokens) when the server does not report it, otherwise the suite
-  hard-errors instead of sending unpruned conversations. A window too small to hold even the
+  `GBENCH_BEAM_128K_WINDOW` or `--max-model-len` (tokens) when the server does not report it,
+  otherwise the suite hard-errors instead of sending unpruned conversations. A window too small to hold even the
   question plus the answer room (2,000 tokens, or the thinking budget) also hard-errors.
 - For exact pruning, a vLLM endpoint (it has `/tokenize`) or `--tokenizer`.
 - Network access to the Hugging Face Hub (or a warm HF cache) for the pinned revision.

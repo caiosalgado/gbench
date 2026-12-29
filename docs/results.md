@@ -44,7 +44,8 @@ Every eval result carries, besides its scores and `sample_traces`: `served_model
 it was measured under: temperature, `--max-output-tokens`, thinking, `--eval-limit`, shard,
 `--eval-n-shot`, soft tokens, `--attempt-count`, routed categories, the served id and window, the
 judge and search cascades, the serve settings, the suite's run-shaping env knobs), `scaffold_id`,
-`subject_id`, `gbench` (the commit), `finished_at`, `eval_limit`, `canonical_sync`, and
+`subject_id`, `gbench` (the commit), `finished_at`, `eval_limit`, `canonical_sync`,
+`served_max_model_len_source` when `--max-model-len`, not the endpoint, gave the window, and
 `reused_from` when `--skip-existing` reused it. A run-level flag a suite did not apply is said on
 the result: `max_output_tokens_note`, `attempts.not_applied`, `temperature_applied` /
 `temperature_note`, `thinking_applied` / `thinking_note`, and `shard_applied` /

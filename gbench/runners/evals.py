@@ -834,6 +834,19 @@ def _server_max_model_len(base_url: str) -> Optional[int]:
     return value
 
 
+def _context_window(base_url: str, config: Any) -> Optional[int]:
+    """The context window requests to `base_url` are sized by: the one the endpoint lists for the
+    model under test, else the user's positive --max-model-len (as the quality and performance
+    pillars do), else None. A campaign's own perf window (config.max_model_len) never counts."""
+    listed = _server_max_model_len(base_url)
+    if listed:
+        return listed
+    explicit = getattr(config, "max_model_len_explicit", None)
+    if isinstance(explicit, int) and not isinstance(explicit, bool) and explicit > 0:
+        return explicit
+    return None
+
+
 def _file_sha256(path: Optional[str]) -> Optional[str]:
     """sha256 of a file's bytes, or None when it cannot be read."""
     if not path:
@@ -1036,6 +1049,8 @@ class EvalsBenchmarkRunner:
         res["format"] = format.value
         res["served_model_id"] = ctx["served_id"]
         res["served_model_id_source"] = ctx["served_how"]
+        if ctx.get("window_source"):        # the user's word, not the server's
+            res["served_max_model_len_source"] = ctx["window_source"]
         res["canonical_sync"] = canonical_sync_for(eval_name)
         res["eval_limit"] = getattr(self.config, "eval_limit", None)
         res["run_shape"] = ctx["shape"]
@@ -1272,15 +1287,21 @@ class EvalsBenchmarkRunner:
             served_how = (_SERVED_MODEL.get(base_url) or {}).get("how")
             logger.info(f"Using server model ID for evals: '{target_model_id}'"
                         + (f" ({served_how})" if served_how else ""))
-            window, mot = _server_max_model_len(base_url), getattr(
+            window, mot = _context_window(base_url, self.config), getattr(
                 self.config, "eval_max_output_tokens", None)
+            window_source = ("--max-model-len" if window and not _server_max_model_len(base_url)
+                             else None)
+            if window_source:
+                logger.info("No context window was read from the endpoint's /v1/models; requests "
+                            f"are sized by --max-model-len ({window:,} tokens).")
             if window and mot and mot > window // 2:
                 logger.warning(
-                    "The server's context window is %s tokens, so a request can use at most "
+                    "%s is %s tokens, so a request can use at most "
                     "%s tokens minus its prompt for the answer; --max-output-tokens %s will be "
-                    "clamped per request (each trace records max_tokens_sent). Serve a larger "
-                    "window (--max-model-len, or the server's own setting) to avoid it.",
-                    f"{window:,}", f"{window:,}", mot)
+                    "clamped per request (each trace records max_tokens_sent). %s to avoid it.",
+                    window_source or "The server's context window", f"{window:,}", f"{window:,}",
+                    mot, "If the endpoint serves a larger window, pass that" if window_source else
+                    "Serve a larger window (--max-model-len, or the server's own setting)")
             provenance = self._provenance(model, format)
             lm = self.config.log_manager
             skip_existing = bool(getattr(self.config, "skip_existing", False))
@@ -1290,6 +1311,7 @@ class EvalsBenchmarkRunner:
             for eval_name in evals_to_run:
                 try:
                     ctx = {"served_id": target_model_id, "served_how": served_how,
+                           "window_source": window_source,
                            "shape": self._run_shape(eval_name, shard_label, target_model_id,
                                                     window),
                            "provenance": provenance}
@@ -1566,7 +1588,7 @@ class EvalsBenchmarkRunner:
                       # Lets base clamp `prompt + max_tokens` to the window BEFORE sending,
                       # instead of paying a 400-and-retry (or failing silently when the
                       # prompt alone is over the limit).
-                      max_model_len=_server_max_model_len(base_url),
+                      max_model_len=_context_window(base_url, self.config),
                       # Exact prompt counts for that clamp: the server's /tokenize first
                       # (chat template and tools included), else the tokenizer the server
                       # was started with. A character estimate refused prompts that fit.
@@ -1575,9 +1597,9 @@ class EvalsBenchmarkRunner:
                       tokenizer=(kwargs.get("tokenizer")
                                  or getattr(self, "_counting_tokenizer", None) or model_name),
                       tokenizer_trust_remote_code=_tokenizer_trust(self.config))
-        # set_run_knobs ignores None; the window must be RESET when this server reports none,
-        # or the previous server's window would size this one's requests.
-        base_mod._RUN_KNOBS["max_model_len"] = _server_max_model_len(base_url)
+        # set_run_knobs ignores None; the window must be RESET when none is known for this
+        # server, or the previous server's window would size this one's requests.
+        base_mod._RUN_KNOBS["max_model_len"] = _context_window(base_url, self.config)
         # The suite that runs: agent-suite relays read it (swe_agentic.agent_max_tokens_for_suite).
         base_mod._RUN_KNOBS["suite"] = eval_name
 

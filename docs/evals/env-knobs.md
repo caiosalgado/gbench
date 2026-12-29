@@ -1149,15 +1149,16 @@ exists it is noted. Full provisioning (checkouts, images, keys) is in each `docs
   `GBENCH_RULER_NUM_SAMPLES` (the NVIDIA RULER checkout, tokenizer, context bands, and per band count;
   default 500).
 - mrcr: `GBENCH_MRCR_WINDOW` (tokens; overrides the served context window used to skip rows that do
-  not fit; required when the server does not report max_model_len via GET /v1/models).
+  not fit; required when the server does not report max_model_len via GET /v1/models and
+  `--max-model-len` is not given).
 - beam_128k: `GBENCH_BEAM_128K_WINDOW` (tokens; overrides the served context window used to tail-prune
-  BEAM conversations; required when the server does not report max_model_len via GET /v1/models;
-  mirrors `GBENCH_MRCR_WINDOW`).
+  BEAM conversations; required when the server does not report max_model_len via GET /v1/models and
+  `--max-model-len` is not given; mirrors `GBENCH_MRCR_WINDOW`).
 - longbench_v2_code: `GBENCH_LONGBENCH_V2_CODE_ALL_DOMAINS` (legacy aliases
   `GBENCH_CULER_ALL_DOMAINS`, `CULER_ALL_DOMAINS`; score all domains vs the default code subset),
   `GBENCH_LONGBENCH_V2_CODE_WINDOW` (legacy alias `GBENCH_CULER_WINDOW`; served context window in
   tokens; overrides the window read from GET /v1/models and is required when the server does not
-  report one; LongBench-v2 prompts are middle-truncated to pred.py's max_len for the served
+  report one and `--max-model-len` is not given; LongBench-v2 prompts are middle-truncated to pred.py's max_len for the served
   window (120,000 up to a 131,072-token window, else the window - the setting's official cap - 64),
   or to window - the query's output budget - 64 when that is smaller).
 
