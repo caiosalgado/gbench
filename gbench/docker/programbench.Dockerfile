@@ -20,7 +20,7 @@ ARG PROGRAMBENCH_COMMIT=895f65916bc5ba34a915d36da321fde0301125ad
 ARG MINI_SWE_AGENT_COMMIT=04d809ceab9df28f9adaed044884180159172930
 
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
-    && sed -i -E "s#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
+    && sed -i -E "s#^URIs: http://((archive|security)\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
     && test "$(grep -c "snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/" /etc/apt/sources.list.d/ubuntu.sources)" = 2 \
     && apt-get update && apt-get install -y --no-install-recommends --allow-downgrades \
         ca-certificates curl git gnupg python3 python3-venv \

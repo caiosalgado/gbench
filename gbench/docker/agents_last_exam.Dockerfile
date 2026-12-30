@@ -20,7 +20,7 @@ ARG ALE_COMMIT=2e91edd3cd26baa35a38127c90c8e5241dfbe62f
 # Install pinned Docker CLI and upstream env/host-deps.json system dependencies required by
 # ale_run/orchestration/host_preflight.py (ffmpeg, jq, libgl1, libglib2.0-0, r-base-core, util-linux).
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
-    && sed -i -E "s#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
+    && sed -i -E "s#^URIs: http://((archive|security)\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
     && test "$(grep -c "snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/" /etc/apt/sources.list.d/ubuntu.sources)" = 2 \
     && apt-get update && apt-get install -y --no-install-recommends --allow-downgrades \
         ca-certificates curl ffmpeg git gnupg jq libgl1 libglib2.0-0 python3 python3-venv \
