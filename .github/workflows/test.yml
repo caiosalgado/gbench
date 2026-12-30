@@ -258,6 +258,7 @@ jobs:
           tests/test_perf_stubs.py \
           tests/test_suite_pool.py \
           tests/test_cli_config_and_base_interfaces.py \
+          tests/test_bfcl_wall_clock_and_acebench_container.py \
           tests/test_sandbox_credentials.py
         GBENCH_SANDBOX=seatbelt python -m pytest -q -rs -p no:cacheprovider tests/test_sandbox_seatbelt.py
 

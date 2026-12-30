@@ -74,7 +74,9 @@ environment or clock) comes from the container, not from upstream's process. Onl
 isolated eval cannot give as upstream would (a name only upstream's process has, a result that is
 not a literal, an evaluation past the limits, a literal product or power too large to compute) is
 refused and counted the same way. The container is checked before anything is generated (no
-bubblewrap, or a container that is not isolated so, is a hard error).
+bubblewrap, or a container that is not isolated so, is a hard error). On macOS, which has no
+bubblewrap, the evaluator runs under Seatbelt with a profile that denies everything by default
+(_seatbelt_evaluator_profile), with the same limits and the same check before generating.
 
 Sampling: ACEBench's settings for a locally served open-weight model (model_inference/model_infer.py
 LLMInfer, the class generate.py builds for such a model): temperature 0.0 (gbench's rule for every
@@ -113,10 +115,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import base
+from . import base, sandbox
 from .base import (OVER_CONTEXT_ERROR, OfficialSampling, apply_shard, clamp_to_context_async,
                    decoding_penalties, download, effective_chat_template_kwargs,
                    endpoint_auth_headers, gbench_cache_dir, gemini_api_keys, gemini_key_live_valid,
@@ -763,7 +766,8 @@ _BINOP_TMP_BYTES = 64 << 20
 _BINOP_EVALUATOR = r"""
 import builtins, importlib, json, resource, sys
 req = json.loads(sys.stdin.read())
-resource.setrlimit(resource.RLIMIT_AS, (req["memory"], req["memory"]))
+if sys.platform != "darwin":   # macOS refuses RLIMIT_AS: _SEATBELT_KEEPER keeps the limit
+    resource.setrlimit(resource.RLIMIT_AS, (req["memory"], req["memory"]))
 resource.setrlimit(resource.RLIMIT_CPU, (req["cpu"], req["cpu"]))
 resource.setrlimit(resource.RLIMIT_FSIZE, (req["fsize"], req["fsize"]))
 g = {"__builtins__": builtins.__dict__, "__name__": req["name"], "__package__": req["package"],
@@ -780,7 +784,8 @@ except BaseException as e:
     except BaseException:
         text = ""
     out = {"raised": type(e).__name__, "module": str(type(e).__module__),
-           "builtin": type(e).__module__ == "builtins", "text": text}
+           "builtin": type(e).__module__ == "builtins", "text": text,
+           "os_error": isinstance(e, OSError)}
 else:
     try:
         out = {"repr": repr(value), "type": type(value).__name__}
@@ -788,6 +793,73 @@ else:
         out = {"unrepresentable": type(value).__name__, "text": type(e).__name__}
 sys.stdout.write(json.dumps(out))
 """
+
+#: What starts the evaluator on macOS and stays with it (`python -I -S -c`, with gbench's process
+#: id, the memory (bytes), CPU (s) and wall (s) limits and the command as its arguments). It never
+#: runs model text. It does what the system does for the bubblewrap container: ends the evaluator
+#: with gbench, and past its memory (macOS refuses RLIMIT_AS) or its CPU time (the signal macOS
+#: sends at RLIMIT_CPU can be ignored). The last line of its stderr says why.
+_SEATBELT_KEEPER = r"""
+import atexit, ctypes, os, signal, sys, time
+gbench, memory, cpu, wall = (int(a) for a in sys.argv[1:5])
+class Usage(ctypes.Structure):     # struct rusage_info_v0 (libproc.h)
+    _fields_ = [("uuid", ctypes.c_uint8 * 16)] + [(n, ctypes.c_uint64) for n in (
+        "user", "system", "idle_wakeups", "wakeups", "pageins", "wired", "resident", "footprint",
+        "started", "ended")]
+system = ctypes.CDLL(None)
+ticks = (ctypes.c_uint32 * 2)()    # nanoseconds per tick of the CPU times, as a fraction
+system.mach_timebase_info(ticks)
+usage = Usage()
+asked = []
+def over(status):                  # os.WIFSTOPPED misses a stop by SIGCONT on macOS
+    return os.WIFEXITED(status) or os.WIFSIGNALED(status)
+signal.signal(signal.SIGTERM, lambda *a: asked.append(1))
+started = time.monotonic()
+child = os.posix_spawn(sys.argv[5], sys.argv[5:], {})
+left = [child]                     # emptied once it is reaped: whatever happens here, it ends
+atexit.register(lambda: [os.kill(pid, signal.SIGKILL) for pid in left])
+os.close(0)
+while True:
+    ended, status = os.waitpid(child, os.WNOHANG)
+    why = ""
+    if ended and not over(status):            # it asked to be traced: stopped, not ended
+        ended, why = 0, "stopped itself"
+    elif ended:
+        left.clear()
+        code = os.waitstatus_to_exitcode(status)
+        if code == -signal.SIGXCPU:
+            why = "past its CPU limit"
+        elif code < 0:
+            why = "ended by signal %d" % -code
+    elif asked or os.getppid() != gbench:
+        why = "gbench stopped it"
+    elif time.monotonic() - started > wall:
+        why = "past its %d s limit" % wall
+    elif system.proc_pid_rusage(child, 0, ctypes.byref(usage)) == 0:
+        if usage.footprint > memory:
+            why = "past its memory limit"
+        elif (usage.user + usage.system) * ticks[0] / ticks[1] / 1e9 > cpu:
+            why = "past its CPU limit"
+    if why and not ended:
+        os.kill(child, signal.SIGKILL)
+        # PT_KILL: one that asked to be traced waits for its tracer (this process) to let it end
+        system.ptrace(8, child, ctypes.c_void_p(1), 0)
+        for _ in range(200):               # never without end: macOS ends it with its tracer
+            gone, status = os.waitpid(child, os.WNOHANG)
+            if gone and over(status):
+                left.clear()
+                break
+            time.sleep(0.01)
+    if why:
+        sys.stderr.write("\nevaluator: %s\n" % why)
+        sys.exit(1)
+    if ended:
+        sys.exit(code)
+    time.sleep(0.01)
+"""
+#: How much longer than its own limits gbench waits for the keeper (s): it is not expected to be
+#: needed, and the evaluator is not left behind when it is (_run_evaluator).
+_SEATBELT_KEEPER_GRACE_S = 15
 
 #: What the container's root holds besides the interpreter's own directories (see
 #: _evaluator_argv); anything else there means the isolation is not what it should be.
@@ -825,9 +897,68 @@ def _interpreter_dirs() -> List[str]:
     return sorted(dirs)
 
 
+def _interpreter_programs() -> List[str]:
+    """The programs sys.executable stands for on macOS: itself, what it links to, and the one a
+    framework build's bin/python3 (Homebrew's, python.org's) starts in its place."""
+    app = os.path.join(sys.base_prefix, "Resources", "Python.app", "Contents", "MacOS", "Python")
+    names = [sys.executable] + ([app] if os.path.isfile(app) else [])
+    return sorted({p for name in names for p in (name, os.path.realpath(name))})
+
+
+def _links_on_the_way(paths: List[str]) -> List[str]:
+    """The symlinks met in resolving `paths`, each at its real location: Seatbelt matches a path
+    once the kernel has resolved it, but the kernel must be allowed to read the links."""
+    links: List[str] = []
+    todo = list(paths)
+    while todo:
+        cur = "/"
+        for part in os.path.abspath(todo.pop()).split("/"):
+            path = os.path.join(cur, part) if part else cur
+            if os.path.islink(path) and path not in links:
+                links.append(path)
+                todo.append(os.path.join(cur, os.readlink(path)))   # which can hold others
+            cur = os.path.realpath(path)
+    return sorted(links)
+
+
+def _seatbelt_evaluator_profile() -> str:
+    """The evaluator's Seatbelt profile (macOS). Everything is denied but what the interpreter
+    needs to start: running itself, reading /usr, the time zones, the system libraries and its
+    own directories, and the metadata of the directories above them. So there is no other program
+    or process, no network or Unix socket (Docker's included), no home, cache or temporary
+    directory, nothing writable but /dev/null, and no other process's arguments or environment:
+    those need a rule of their own, as (deny default) leaves them readable, gbench's with its
+    keys included."""
+    def paths(kind: str, names: List[str]) -> str:
+        return " ".join(f"({kind} {sandbox._seatbelt_quote(n)})" for n in names)
+
+    programs = _interpreter_programs()
+    trees = ["/usr", "/System/Library", "/System/Volumes/Preboot/Cryptexes",
+             "/private/var/db/dyld", "/private/var/db/timezone"] + _interpreter_dirs()
+    links = _links_on_the_way(programs + trees + [sys.prefix, sys.base_prefix,
+                                                  "/usr/share/zoneinfo"])
+    above = {"/"}
+    for path in trees + programs + links:
+        while path != "/":
+            path = os.path.dirname(path)
+            above.add(path)
+    return "\n".join([
+        "(version 1)", "(deny default)",
+        f"(allow process-exec* {paths('literal', programs)})",
+        "(deny process-info*)", "(allow process-info* (target self))",
+        "(allow sysctl-read)", '(deny sysctl-read (sysctl-name-regex #"^kern[.]proc"))',
+        '(deny sysctl-read (sysctl-name-prefix "net."))',
+        f"(allow file-read-metadata {paths('literal', sorted(above))})",
+        '(allow file-read-data (literal "/"))',     # the dynamic loader opens it: names only
+        f"(allow file-read* {paths('subpath', trees)} "
+        f"{paths('literal', links + ['/dev/null', '/dev/random', '/dev/urandom'])})",
+        '(allow file-write-data (literal "/dev/null"))'])
+
+
 def _evaluator_argv() -> List[str]:
-    """The isolated evaluator's command: a bubblewrap container of its own, whatever
-    GBENCH_SANDBOX says. New user, PID, IPC, UTS, network and cgroup namespaces
+    """The isolated evaluator's command: on macOS the interpreter under Seatbelt
+    (_seatbelt_evaluator_profile), started and watched by _SEATBELT_KEEPER; elsewhere a
+    bubblewrap container of its own, whatever GBENCH_SANDBOX says. New user, PID, IPC, UTS, network and cgroup namespaces
     (`--unshare-all --unshare-user`; `--disable-userns` where bwrap has it), no capabilities, an
     empty environment and a new session, killed with gbench. Its filesystem holds only what the
     interpreter needs: /usr and the interpreter's own directories read-only, the /bin, /sbin and
@@ -835,6 +966,11 @@ def _evaluator_argv() -> List[str]:
     private /tmp. No /proc is mounted (the host's process table and environments stay out of
     reach), and /run, /var, /home, the gbench cache and every other host path are absent, so
     neither the Docker daemon's socket nor any credential file is there."""
+    if sandbox._backend() == "seatbelt":
+        limits = [os.getpid(), _BINOP_MEMORY_BYTES, _BINOP_CPU_S, _BINOP_TIMEOUT_S]
+        return [sys.executable, "-I", "-S", "-c", _SEATBELT_KEEPER, *map(str, limits),
+                sandbox._SEATBELT, "-p", _seatbelt_evaluator_profile(), sys.executable, "-I",
+                "-c", _BINOP_EVALUATOR]
     bwrap = shutil.which("bwrap")
     if not bwrap:
         raise RuntimeError("bubblewrap (bwrap) is not installed")
@@ -877,6 +1013,25 @@ def _evaluator_argv() -> List[str]:
     return cmd + [sys.executable, "-I", "-c", _BINOP_EVALUATOR]
 
 
+def _run_evaluator(argv: List[str], request: str) -> "subprocess.CompletedProcess":
+    """subprocess.run for the evaluator. On macOS argv is the keeper's, which keeps the limits:
+    it is asked to end (SIGTERM), never killed, so it takes the evaluator with it."""
+    kwargs: Dict[str, Any] = {"text": True, "env": {}, "cwd": "/"}
+    if sandbox._backend() != "seatbelt":
+        return subprocess.run(argv, input=request, capture_output=True,
+                              timeout=_BINOP_TIMEOUT_S, **kwargs)
+    # a session of its own: Ctrl-C reaches gbench alone, which then ends the keeper
+    with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, start_new_session=True, **kwargs) as proc:
+        try:
+            out, err = proc.communicate(request,
+                                        timeout=_BINOP_TIMEOUT_S + _SEATBELT_KEEPER_GRACE_S)
+        except BaseException:
+            proc.terminate()
+            raise
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+
+
 def _upstream_exception(name: str, builtin: bool, text: str,
                         module: Optional[str] = None) -> BaseException:
     """The exception upstream's eval raised: a builtin type rebuilt with its text; any other (a
@@ -895,8 +1050,9 @@ def _upstream_exception(name: str, builtin: bool, text: str,
     return Exception(text)
 
 
-def _isolated_eval(source: str, scope: str) -> Any:
-    """eval(source) as upstream's `scope` module runs it, in the isolated evaluator."""
+def _evaluate(source: str, scope: str) -> Dict[str, Any]:
+    """What the isolated evaluator answers for eval(source) in upstream's `scope` module: the
+    value's repr, or the exception it raised."""
     spec = _BINOP_SCOPES[scope]
     names = {n.id for n in ast.walk(ast.parse(source, mode="eval")) if isinstance(n, ast.Name)}
     only_upstream = sorted(names & (set(spec["upstream_only"]) | set(_UPSTREAM_DUNDERS)))
@@ -908,18 +1064,26 @@ def _isolated_eval(source: str, scope: str) -> Any:
                           "memory": _BINOP_MEMORY_BYTES, "cpu": _BINOP_CPU_S,
                           "fsize": _BINOP_FILE_BYTES})
     try:
-        proc = subprocess.run(_evaluator_argv(), input=request, capture_output=True, text=True,
-                              timeout=_BINOP_TIMEOUT_S, env={}, cwd="/")
+        proc = _run_evaluator(_evaluator_argv(), request)
     except subprocess.TimeoutExpired:
         raise _guard_refusal(source, f"it ran past the isolated evaluator's {_BINOP_TIMEOUT_S} s "
                              "limit") from None
     try:
-        out = json.loads(proc.stdout or "")
+        # an answer written before the keeper ended it is not an answer
+        ended = proc.returncode and sandbox._backend() == "seatbelt"
+        out = json.loads("" if ended else proc.stdout or "")
     except ValueError:
         said = (proc.stderr or "").strip().rpartition("\n")[2]
-        why = said if said.startswith("bwrap: ") else "past its CPU or memory limit"
+        why = (said if said.startswith(("bwrap: ", "sandbox-exec: ", "evaluator: "))
+               else "past its CPU or memory limit")
         raise _guard_refusal(source, f"the isolated evaluator stopped (exit {proc.returncode}, "
                              f"{why})") from None
+    return out
+
+
+def _isolated_eval(source: str, scope: str) -> Any:
+    """eval(source) as upstream's `scope` module runs it, in the isolated evaluator."""
+    out = _evaluate(source, scope)
     if "repr" in out:
         try:
             return ast.literal_eval(out["repr"])
@@ -932,6 +1096,12 @@ def _isolated_eval(source: str, scope: str) -> Any:
         if out["raised"] in ("SystemExit", "KeyboardInterrupt", "GeneratorExit"):
             raise _guard_refusal(source, f"it raises {out['raised']}, which would stop "
                                  "upstream's run")
+        if sandbox._backend() == "seatbelt" and (
+                out.get("os_error") or "blocked by sandbox" in (out.get("text") or "")):
+            # the container has a /tmp, programs and libraries of its own; here the same use is
+            # refused (a library outside the interpreter's directories, as Homebrew's OpenSSL)
+            raise _guard_refusal(source, f"it uses the host, which the macOS sandbox refuses "
+                                 f"({out['raised']}: {out.get('text')})")
         raise _upstream_exception(out["raised"], bool(out.get("builtin")), out.get("text") or "",
                                   out.get("module"))
     raise _guard_refusal(source, f"its value (a {out.get('unrepresentable')}) has no repr")
@@ -952,10 +1122,73 @@ _CONTAINER_PROBE = ("[__import__('os').getpid(), __import__('os').path.exists('/
                     "sorted(__import__('os').listdir('/'))] + []")
 
 
+def _isolation_name() -> str:
+    return ("a Seatbelt sandbox of its own" if sandbox._backend() == "seatbelt"
+            else "a bubblewrap container of its own")
+
+
+#: The environment and arguments of process {pid}, as the kernel gives them (KERN_PROCARGS2):
+#: [-1] when it is refused.
+_PROCESS_PROBE = ("(lambda c: [c.CDLL(None).sysctl((c.c_int * 3)(1, 49, {pid}), 3, "
+                  "c.create_string_buffer(1 << 20), c.byref(c.c_size_t(1 << 20)), None, 0)])"
+                  "(__import__('ctypes')) + []")
+
+
+def _seatbelt_problem() -> Optional[str]:
+    """container_problem on macOS: every use of the host in `denied` must be refused."""
+    if not os.path.isfile(sandbox._SEATBELT):
+        return f"Seatbelt ({sandbox._SEATBELT}) is not there"
+    try:
+        value = _isolated_eval("[1] + [2 << 1]", "normal")
+    except Exception as e:                  # noqa: BLE001
+        return (f"the evaluator does not run under Seatbelt ({type(e).__name__}: {e}); if gbench "
+                "runs inside a sandbox (a sandboxed terminal, IDE or agent), run it outside: one "
+                "cannot start inside another")
+    if value != [1, 4]:
+        return "the evaluator returned a wrong value for [1] + [2 << 1]"
+    import pwd
+    home = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)    # whatever HOME says
+    wrong = []
+    try:
+        file = tempfile.NamedTemporaryFile(prefix="gbench_binop_")
+    except OSError as e:
+        return f"gbench cannot make the temporary file its check needs ({e})"
+    with file:
+        path = os.path.realpath(file.name)
+        denied = {
+            "list the home directory": f"__import__('os').listdir({home!r}) + []",
+            "read a file of gbench's": f"[__import__('os').open({path!r}, 0)] + []",
+            "write a file of gbench's": f"[__import__('os').open({path!r}, 1)] + []",
+            "read gbench's environment": _PROCESS_PROBE.format(pid=os.getpid()),
+            "use the network": "[__import__('socket').create_connection(('127.0.0.1', 9), 2)]"
+                               " + []",
+            "start a process": "[__import__('os').fork()] + []",
+            "signal gbench": f"[__import__('os').kill({os.getpid()}, 0)] + []",
+        }
+        if not os.path.isdir(home):
+            del denied["list the home directory"]
+        for what, source in denied.items():
+            try:
+                out = _evaluate(source, "normal")
+            except Exception as e:          # noqa: BLE001
+                out = {"raised": type(e).__name__}
+            if out.get("raised") == "PermissionError" or out.get("repr") == "[-1]":
+                continue
+            if out.get("raised") == "ConnectionRefusedError":       # it got to the port
+                out = {}
+            wrong.append(f"could not check that it cannot {what} ({out['raised']})"
+                         if "raised" in out else f"it can {what}")
+    if wrong:
+        return "the evaluator is not isolated as it must be: " + "; ".join(wrong)
+    return None
+
+
 def container_problem() -> Optional[str]:
     """None when the evaluator's container runs and is isolated as _evaluator_argv says (its own
     PID namespace, no /proc, no /run or Docker socket, nothing on its root but the interpreter's
     directories) and evaluates as upstream's eval does; else why not."""
+    if sandbox._backend() == "seatbelt":
+        return _seatbelt_problem()
     if not shutil.which("bwrap"):
         return ("bubblewrap (bwrap) is not installed (`apt-get install bubblewrap`; it must be "
                 "allowed to create unprivileged user namespaces)")
@@ -989,7 +1222,7 @@ def check_binop_evaluator() -> None:
     if why:
         raise infra_required(
             "acebench", f"upstream eval()s the BinOp arguments of model calls, and gbench runs "
-            f"that eval in a bubblewrap container of its own: {why}", DOCS_URL)
+            f"that eval in {_isolation_name()}: {why}", DOCS_URL)
 
 
 # --------------------------------------------------------------------------- #

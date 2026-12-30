@@ -120,8 +120,8 @@ python -m nltk.downloader punkt punkt_tab
 > guide under [`docs/evals/`](evals/). On macOS, the host-sandboxed Python code-execution
 > suites (`codeforces`, `cruxeval`, `humaneval_base`, `lcb`, `mbpp_base`, `scicode`) run
 > through built-in Seatbelt (`/usr/bin/sandbox-exec`, nothing to install; see
-> [`docs/evals/toolchains.md#macos-seatbelt`](evals/toolchains.md#macos-seatbelt)), while
-> `acebench`'s BinOp evaluator and `nestful`'s Win Rate worker still require Linux `bubblewrap`.
+> [`docs/evals/toolchains.md#macos-seatbelt`](evals/toolchains.md#macos-seatbelt)), and so does
+> `acebench`'s BinOp evaluator, while `nestful`'s Win Rate worker still requires Linux `bubblewrap`.
 > The competition-math suites graded by MathArena's
 > own grader (`hmmt`, `aime`) need Docker and the locally built `gbench-matharena:b89f2f0a` image.
 > `terminal_bench` runs Harbor 0.28.0 in the local image `gbench-terminal-bench:harbor-0.28.0`

@@ -478,12 +478,8 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
                    'prompt, sampling or scoring changes')},
     'agent_dojo': {"code_fp": '44b3850b98040f66',
         "reason": 'SDK compatibility fix only: build the OpenAI client timeout via openai.Timeout instead of httpx.Timeout so openai 3.x (httpx2) and 2.x both work; identical timeout values, prompts, and scoring'},
-    'acebench': {"code_fp": 'f9fa105beb1e2cac',
-        "reason": ('the evaluator\'s container starts with bubblewrap 0.4.1 '
-                   'too: --clearenv only where bubblewrap has it, the '
-                   'environment is empty either way; an evaluator that did '
-                   'not start gives bubblewrap\'s message; no isolation, '
-                   'prompt or score changes')},
+    'acebench': {"code_fp": '804c3df58ef2f504',
+        "reason": 'macOS only: the BinOp evaluator runs under a deny-by-default Seatbelt profile where there is no bubblewrap; the evaluation, its limits, prompts and scores are unchanged, and so is the Linux container'},
     'base': {"code_fp": 'b3bae6a2f4dc97f3',
         "reason": ('non-TTY periodic logger.info progress logging only; '
                    'no request, reply, or scoring changes')},
@@ -1385,7 +1381,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 #: The recorded code fingerprint of every suite and SHARED_SYNC module.
 CODE_FP: Dict[str, str] = {
     "aa_lcr": "f72d8ff8795b4974",
-    "acebench": "f9fa105beb1e2cac",
+    "acebench": "804c3df58ef2f504",
     "agent_dojo": "44b3850b98040f66",
     "agents_last_exam": "fde040aedd6585f0",
     "aider_polyglot": "17b051b13e2a7ba6",

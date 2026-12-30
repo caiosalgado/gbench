@@ -106,8 +106,8 @@ leaderboard-comparable. Without a working bubblewrap the Win Rate alone is `infr
 other NESTFUL metrics run. `multipl_e` executes inside its Docker image instead (see the Docker rows
 above) and does not use `bwrap`. On macOS, where bubblewrap does not exist, the same suites run the
 code through Seatbelt, the sandbox that ships with the system (see [macOS: Seatbelt](#macos-seatbelt)
-for what differs); `acebench`'s and `nestful`'s containers of their own still need bubblewrap, so
-there the BinOp evaluator hard-errors and the Win Rate alone is `infra_required`. Isolation is
+for what differs), and `acebench`'s BinOp evaluator runs under a stricter profile of its own;
+`nestful`'s container still needs bubblewrap, so there the Win Rate alone is `infra_required`. Isolation is
 mandatory by default: there is no "degrade and run unsandboxed" policy. `GBENCH_SANDBOX` selects the
 policy:
 
@@ -178,6 +178,12 @@ differ from the jail:
 - IPC and the host name are shared with the host
 - what a program leaves running is killed with its process group; a process that moved itself to
   another session outlives the run, still sandboxed
+
+`acebench`'s BinOp evaluator has a profile of its own that denies everything and then allows what
+the interpreter needs to start: reading `/usr`, the time zones, the system libraries and the
+interpreter's own directories, and the names (not the contents) at the root of the disk. macOS
+gives a process no memory limit, so a small process of gBench's checks the evaluator and ends it
+past its limits. See [acebench.md](acebench.md).
 
 Verify that Seatbelt can be applied where gBench runs. This must print `1`:
 ```bash

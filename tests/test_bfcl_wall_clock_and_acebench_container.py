@@ -51,6 +51,9 @@ REPO = Path(__file__).resolve().parents[1]
 DOCS = REPO / "docs" / "evals"
 KEY = "gemKEY0123456789abcdef0123456789abcdef"
 
+linux = pytest.mark.skipif(sys.platform == "darwin", reason="starts bubblewrap (Linux)")
+macos = pytest.mark.skipif(sys.platform != "darwin", reason="starts Seatbelt (macOS)")
+
 image = pytest.mark.skipif(not os.environ.get("GBENCH_TEST_BFCL_IMAGE"),
                            reason="set GBENCH_TEST_BFCL_IMAGE=1 to run the BFCL harness image")
 
@@ -502,7 +505,11 @@ def test_the_search_watch_never_checks_the_key_again(tmp_path, monkeypatch):
 # ACEBench: the evaluator container
 # --------------------------------------------------------------------------- #
 
-def test_the_evaluator_runs_in_its_own_container_whatever_gbench_sandbox_says(monkeypatch):
+def test_the_evaluator_runs_in_its_own_container_whatever_gbench_sandbox_says(
+        monkeypatch, bwrap_argv):
+    monkeypatch.setattr(AB.shutil, "which", lambda _name: "/usr/bin/bwrap")
+    if sys.platform == "darwin":
+        monkeypatch.setattr(AB, "_bwrap_options", lambda: frozenset())
     monkeypatch.setenv("GBENCH_SANDBOX", "none")
     argv = AB._evaluator_argv()
     assert os.path.basename(argv[0]) == "bwrap"
@@ -528,7 +535,7 @@ def test_the_evaluator_runs_in_its_own_container_whatever_gbench_sandbox_says(mo
 
 
 def test_acebench_interpreter_under_tmp_is_bound_after_private_tmp(
-    monkeypatch,
+    monkeypatch, bwrap_argv,
 ):
     monkeypatch.setattr(AB.shutil, "which", lambda _name: "/usr/bin/bwrap")
     monkeypatch.setattr(AB, "_bwrap_options", lambda: frozenset())
@@ -550,6 +557,7 @@ def test_acebench_interpreter_under_tmp_is_bound_after_private_tmp(
     assert "/tmp" not in ro_targets and "/tmp/" not in ro_targets
 
 
+@linux
 @pytest.mark.parametrize("newer_options", [True, False])
 def test_the_container_has_its_own_pid_namespace_and_no_host_proc_or_docker_socket(
         monkeypatch, newer_options):
@@ -573,7 +581,7 @@ def test_the_container_has_its_own_pid_namespace_and_no_host_proc_or_docker_sock
     AB.check_binop_evaluator()
 
 
-def test_a_container_that_does_not_start_gives_bubblewraps_reason(monkeypatch):
+def test_a_container_that_does_not_start_gives_bubblewraps_reason(monkeypatch, bwrap_argv):
     monkeypatch.setattr(AB.shutil, "which", lambda _name: "/usr/bin/bwrap")
     monkeypatch.setattr(AB, "_bwrap_options", lambda: frozenset())
     monkeypatch.setattr(AB.subprocess, "run", lambda argv, **_kw: subprocess.CompletedProcess(
@@ -581,6 +589,7 @@ def test_a_container_that_does_not_start_gives_bubblewraps_reason(monkeypatch):
     assert "(exit 1, bwrap: Unknown option --clearenv)" in AB.container_problem()
 
 
+@linux
 def test_a_container_that_is_not_isolated_stops_the_suite(monkeypatch):
     real = AB._isolated_eval
 
@@ -594,6 +603,243 @@ def test_a_container_that_is_not_isolated_stops_the_suite(monkeypatch):
     assert "home, proc, run" in why
     with pytest.raises(RuntimeError, match=r"INFRA REQUIRED.*acebench.*container"):
         AB.check_binop_evaluator()
+
+
+def test_the_seatbelt_profile_denies_everything_it_does_not_name(monkeypatch):
+    monkeypatch.setattr(AB.sandbox, "_backend", lambda: "seatbelt")
+    monkeypatch.setenv("GBENCH_SANDBOX", "none")            # it does not apply to the evaluator
+    monkeypatch.setattr(AB, "_interpreter_dirs", lambda: ["/opt/py", "/Users/me/venv"])
+    argv = AB._evaluator_argv()
+    command = argv[argv.index("/usr/bin/sandbox-exec"):]
+    assert command[1] == "-p" and command[3:6] == [sys.executable, "-I", "-c"]
+    rules = command[2].splitlines()
+    assert rules[:2] == ["(version 1)", "(deny default)"]
+    allowed = [r for r in rules[2:] if r.startswith("(allow ")]
+    # nothing about the network, Mach services or writing a file, and only itself of the processes
+    assert {r.split()[1].rstrip(")") for r in allowed} == {
+        "process-exec*", "process-info*", "sysctl-read", "file-read-metadata", "file-read-data",
+        "file-read*", "file-write-data"}
+    # (deny default) alone leaves other processes' arguments and environment readable
+    assert "(deny process-info*)" in rules
+    assert [r for r in allowed if "process-info" in r] == ["(allow process-info* (target self))"]
+    assert [r for r in allowed if "file-write" in r] == [
+        '(allow file-write-data (literal "/dev/null"))']
+    trees = [r for r in allowed if r.startswith("(allow file-read* ")]
+    assert len(trees) == 1 and '(subpath "/Users/me/venv")' in trees[0]
+    for private in ('"/"', '"/Users"', '"/Users/me"', '"/private"', '"/private/tmp"', '"/etc"'):
+        assert f"(subpath {private})" not in command[2]
+
+
+#: Reads the arguments and environment of process {pid} (KERN_PROCARGS2 or KERN_PROCARGS) and
+#: says whether {wanted} is in them.
+_READS_PROCESS = ("(lambda c: (lambda buf, size: [c.CDLL(None).sysctl((c.c_int * 3)(1, {name}, "
+                  "{pid}), 3, buf, c.byref(size), None, 0), {wanted!r} in buf.raw])("
+                  "c.create_string_buffer(1 << 20), c.c_size_t(1 << 20)))"
+                  "(__import__('ctypes')) + []")
+
+
+@macos
+@pytest.mark.parametrize("name", [49, 38], ids=["procargs2", "procargs"])
+def test_the_evaluator_cannot_read_gbenchs_environment_on_macos(name):
+    """gbench's own environment holds the API keys: read another process's here, started with a
+    planted value, as the kernel keeps the environment a process was started with."""
+    planted = "planted-" + KEY
+    other = subprocess.Popen([sys.executable, "-I", "-S", "-c", "input()"],
+                             stdin=subprocess.PIPE, env={"PLANTED": planted})
+    try:
+        for pid in (other.pid, os.getpid()):
+            assert AB._isolated_eval(_READS_PROCESS.format(
+                name=name, pid=pid, wanted=planted.encode()), "normal") == [-1, False]
+    finally:
+        other.communicate(b"\n", timeout=10)
+
+
+@macos
+def test_the_evaluator_under_seatbelt_reaches_nothing_of_the_host(monkeypatch, tmp_path):
+    monkeypatch.setenv("SERPAPI_API_KEY", KEY)
+    secret = tmp_path / "secret"
+    secret.write_text(KEY)
+    target = tmp_path / "written"
+    assert AB.container_problem() is None
+    AB.check_binop_evaluator()
+    assert AB._isolated_eval("sorted(__import__('os').environ) + []", "normal") in (
+        [], ["LC_CTYPE"])
+    for source in (f"open({str(secret)!r}).read() + ''",
+                   f"[__import__('os').stat({str(secret)!r}).st_size] + []",
+                   "open('/etc/passwd').read() + ''",
+                   f"[open({str(target)!r}, 'w').write('x')] + []",
+                   "[__import__('subprocess').run(['/bin/ls']).returncode] + []",
+                   f"[__import__('os').kill({os.getpid()}, 0)] + []",
+                   "[__import__('socket').create_connection(('127.0.0.1', 9), 2)] + []"):
+        assert AB._evaluate(source, "normal")["raised"] == "PermissionError"
+    assert not target.exists()
+
+
+@macos
+def test_a_use_of_the_host_macos_refuses_is_counted_not_scored():
+    """The Linux container has a /tmp and programs of its own, so the same call can work there:
+    the refusal is gbench's, never the model's error."""
+    sink = []
+    token = AB._REFUSALS.set(sink)
+    sources = ["__import__('tempfile').gettempdir() + '/x'",
+               "__import__('os').popen('echo a').read() + 'b'",
+               "open('/tmp/a.txt', 'w').write('x') + 1"]
+    try:
+        for source in sources:
+            with pytest.raises(AB._GuardRefusal, match="macOS"):
+                AB._isolated_eval(source, "normal")
+    finally:
+        AB._REFUSALS.reset(token)
+    assert len(sink) == len(sources)
+    # the time zones are the system's, as in the container's /usr
+    assert AB._isolated_eval(
+        "str(__import__('zoneinfo').ZoneInfo('Asia/Shanghai')) + ''", "normal") == "Asia/Shanghai"
+    # an error of the expression itself stays the model's
+    with pytest.raises(ZeroDivisionError):
+        AB._isolated_eval("[1 / 0] + []", "normal")
+
+
+@macos
+@pytest.mark.parametrize("limit, value, source, said", [
+    # grows in steps, so the watch sees it long before the Mac runs short
+    ("_BINOP_MEMORY_BYTES", 128 << 20,
+     "[bytearray(b'1') * (16 << 20) for _ in range(40)] + []", "past its memory limit"),
+    # the signal macOS sends at the CPU limit can be ignored
+    ("_BINOP_CPU_S", 1, "[__import__('signal').signal(24, __import__('signal').SIG_IGN), "
+     "sum(1 for _ in iter(int, 1))] + []", "past its CPU limit"),
+    ("_BINOP_CPU_S", 1, "[sum(1 for _ in iter(int, 1))] + []", "past its CPU limit"),
+    ("_BINOP_TIMEOUT_S", 1, "[__import__('time').sleep(60)] + []", "past its 1 s limit"),
+], ids=["memory", "cpu-signal-ignored", "cpu", "wall"])
+def test_an_evaluation_past_a_limit_is_stopped_on_macos(monkeypatch, limit, value, source, said):
+    monkeypatch.setattr(AB, limit, value)
+    started = time.monotonic()
+    with pytest.raises(AB._GuardRefusal, match=said):
+        AB._isolated_eval(source, "normal")
+    assert time.monotonic() - started < 20
+
+
+@macos
+@pytest.mark.parametrize("source, said", [
+    # an answer written before the limit does not count
+    ("[__import__('os').write(1, b'{\"repr\": \"[7]\"}'), sum(1 for _ in iter(int, 1))] + []",
+     "past its CPU limit"),
+    # PT_TRACE_ME and a signal: the keeper sees it stopped, not ended
+    ("[__import__('ctypes').CDLL(None).ptrace(0, 0, None, 0), "
+     "__import__('os').kill(__import__('os').getpid(), 30), __import__('time').sleep(60)] + []",
+     "stopped itself"),
+    ("[__import__('ctypes').CDLL(None).ptrace(0, 0, None, 0), "
+     "__import__('os').kill(__import__('os').getpid(), 19), __import__('time').sleep(60)] + []",
+     "stopped itself"),
+], ids=["answer-then-loop", "traced", "traced-sigcont"])
+def test_an_evaluation_cannot_fool_its_keeper_on_macos(monkeypatch, source, said):
+    monkeypatch.setattr(AB, "_BINOP_CPU_S", 1)
+    with pytest.raises(AB._GuardRefusal, match=said):
+        AB._isolated_eval(source, "normal")
+
+
+@macos
+def test_the_evaluator_ends_with_a_keeper_that_fails_on_macos(monkeypatch):
+    marker = f"gbench-evaluator-of-{os.getpid()}-failed-keeper"
+    wait = "\n    time.sleep(0.01)\n"
+    assert AB._SEATBELT_KEEPER.count(wait) == 1
+    monkeypatch.setattr(AB, "_SEATBELT_KEEPER", AB._SEATBELT_KEEPER.replace(
+        wait, "\n    time.sleep(0.5)\n    raise RuntimeError('keeper')\n"))
+    monkeypatch.setattr(AB, "_BINOP_EVALUATOR", AB._BINOP_EVALUATOR + "#" + marker)
+    with pytest.raises(AB._GuardRefusal):
+        AB._isolated_eval("[__import__('time').sleep(60)] + []", "normal")
+    deadline = time.monotonic() + 5
+    while _alive(marker) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert _alive(marker) == []
+
+
+def test_a_library_the_macos_sandbox_blocks_is_counted_not_scored(monkeypatch):
+    monkeypatch.setattr(AB.sandbox, "_backend", lambda: "seatbelt")
+    monkeypatch.setattr(AB, "_evaluate", lambda source, scope: {
+        "raised": "ImportError", "builtin": True, "os_error": False,
+        "text": "dlopen(_ssl.so): libssl.dylib (blocked by sandbox)"})
+    with pytest.raises(AB._GuardRefusal, match="blocked by sandbox"):
+        AB._isolated_eval("__import__('ssl').OPENSSL_VERSION + ''", "normal")
+
+
+def _alive(marker):
+    return subprocess.run(["/usr/bin/pgrep", "-f", marker], capture_output=True,
+                          text=True).stdout.split()
+
+
+@macos
+@pytest.mark.parametrize("sig", ["SIGTERM", "SIGKILL", "SIGINT"])
+def test_the_evaluator_ends_with_gbench_on_macos(monkeypatch, sig):
+    """bubblewrap's --die-with-parent, which macOS does not have."""
+    marker = f"gbench-evaluator-of-{os.getpid()}-{sig}"
+    gbench = subprocess.Popen(
+        [sys.executable, "-c", "import signal\n"
+         # a shell's background job, which pytest may be, ignores it
+         "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+         "import gbench.runners.eval_suites.acebench as AB\n"
+         f"AB._BINOP_EVALUATOR = AB._BINOP_EVALUATOR + '#{marker}'\n"
+         "AB._isolated_eval(\"[__import__('time').sleep(60)] + []\", 'normal')\n"],
+        cwd=REPO, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 60
+        while len(_alive(marker)) < 3 and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert len(_alive(marker)) >= 3                     # gbench, the keeper, the evaluator
+        gbench.send_signal(getattr(__import__("signal"), sig))
+        gbench.wait(timeout=20)
+        deadline = time.monotonic() + 5
+        while _alive(marker) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert _alive(marker) == []
+    finally:
+        gbench.kill()
+        gbench.wait()
+
+
+@macos
+@pytest.mark.parametrize("reply, said", [
+    ({"repr": "['Documents']"}, "it can list the home directory"),
+    ({"raised": "TimeoutError"}, "could not check that it cannot list the home directory"),
+    ({"raised": "ConnectionRefusedError"}, "it can list the home directory"),
+])
+def test_a_seatbelt_sandbox_that_is_not_proved_isolated_stops_the_suite(monkeypatch, reply, said):
+    real = AB._evaluate
+    monkeypatch.setattr(AB, "_evaluate", lambda source, scope: (
+        reply if "listdir" in source else real(source, scope)))
+    assert said in AB.container_problem()
+    with pytest.raises(RuntimeError, match=r"INFRA REQUIRED.*acebench.*Seatbelt"):
+        AB.check_binop_evaluator()
+
+
+@macos
+@pytest.mark.parametrize("home", ["/nonexistent-home", "/", ""])
+def test_the_seatbelt_check_does_not_depend_on_home(monkeypatch, home):
+    monkeypatch.setenv("HOME", home)
+    assert AB.container_problem() is None
+
+
+def test_an_interpreter_behind_links_or_in_a_framework_starts_under_seatbelt(monkeypatch, tmp_path):
+    """Homebrew's Python: reached through links, and its bin/python3 starts Python.app's."""
+    root = Path(os.path.realpath(tmp_path))
+    version = root / "Cellar" / "Python.framework" / "Versions" / "3.99"
+    app = version / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
+    app.parent.mkdir(parents=True)
+    app.write_text("")
+    (version / "bin").mkdir()
+    (version / "bin" / "python3").write_text("")
+    (root / "opt").symlink_to(version)
+    (root / "venv").mkdir()
+    (root / "venv" / "python").symlink_to(root / "opt" / "bin" / "python3")
+    monkeypatch.setattr(AB.sys, "executable", str(root / "venv" / "python"))
+    monkeypatch.setattr(AB.sys, "base_prefix", str(root / "opt"))
+    monkeypatch.setattr(AB, "_interpreter_dirs", lambda: [str(root / "venv"), str(version)])
+    rules = AB._seatbelt_evaluator_profile().splitlines()
+    runs = next(r for r in rules if r.startswith("(allow process-exec*"))
+    reads = next(r for r in rules if r.startswith("(allow file-read* "))
+    assert f'(literal "{app}")' in runs
+    assert f'(literal "{version / "bin" / "python3"}")' in runs
+    assert f'(literal "{root / "opt"}")' in reads           # the link itself
+    assert f'(subpath "{root}")' not in reads
 
 
 def test_a_stdlib_exception_keeps_its_name_module_and_text():

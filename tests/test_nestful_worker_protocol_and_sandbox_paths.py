@@ -106,7 +106,7 @@ def test_an_interpreter_under_tmp_is_bound_after_the_private_tmp(monkeypatch, tm
 @pytest.mark.parametrize("module, command", [
     (AB, lambda: AB._evaluator_argv()),
     (N, lambda: N._sandbox_argv("/funcs", hosts_fd=3))], ids=["acebench", "nestful"])
-def test_bubblewrap_0_4_1_gets_only_options_it_knows(monkeypatch, module, command):
+def test_bubblewrap_0_4_1_gets_only_options_it_knows(monkeypatch, bwrap_argv, module, command):
     """RHEL 9 ships 0.4.1, which refuses to start with an option it doesn't know."""
     monkeypatch.setattr(module.shutil, "which", lambda name: "/usr/bin/bwrap")
     monkeypatch.setattr(module, "_bwrap_options", lambda: frozenset())

@@ -63,6 +63,21 @@ records each file's upstream blob id.
     credential file is there;
   - limits of 10 s CPU, 2 GiB of memory, 16 MiB per written file and 30 s wall time.
 
+  On macOS, which has no bubblewrap, the same evaluator runs under Seatbelt
+  (`/usr/bin/sandbox-exec`) with a profile that denies everything by default
+  (`acebench._seatbelt_evaluator_profile`): it can read `/usr`, the time zones, the system
+  libraries, the interpreter's own directories and the names at the root of the disk, and write to
+  no file but `/dev/null`. It has no network or Unix socket, cannot start, signal or inspect
+  another process (gBench's own environment holds the API keys), and starts with the same empty
+  environment and the same limits. A small process of gBench's stays with it
+  (`acebench._SEATBELT_KEEPER`), because macOS has no memory limit and no `--die-with-parent`: it
+  checks the evaluator every 10 ms and ends it past its memory, CPU or wall limit, or when gBench
+  ends. Seatbelt has no private `/tmp` or programs to give, so an expression that uses the host
+  (any `OSError`, a missing file included, or a library the sandbox blocks) is refused and counted there, not scored as the model's error. What remains
+  different from the container: an expression can create System V shared memory, semaphores and
+  message queues, which outlive it, turn an inode number into a file's name (never its contents), and hide memory from the check
+  with Mach calls until the wall limit.
+
   Its globals are the ones upstream's `eval` sees in that module: the builtins, the
   module's name and its stdlib imports (`ast` and `json` in `utils.py`; `re` and `ast` in
   `common_agent.py`; `importlib`, `inspect`, `json`, `re`, `copy`, `typing.List` and `ast` in
@@ -84,7 +99,7 @@ records each file's upstream blob id.
   would be huge (an integer power larger than 100,000 bits, an integer product whose two
   operands together exceed 100,000 bits, a string repeated past 1,000,000 characters), which
   upstream would compute without bound. A run with any refusal is not leaderboard-comparable.
-  bubblewrap is a prerequisite (see Requirements).
+  bubblewrap is a prerequisite on Linux (see Requirements).
 - **Special scoring** (`eval_main.special_eval`): plain, case-sensitive substrings of the reply:
   `Missing necessary parameters` plus the API name and every missing parameter (incomplete);
   `There is incorrect value` plus every incorrect value (error_param);
@@ -271,7 +286,10 @@ records each file's upstream blob id.
   its own PID namespace, see no `/proc`, `/run` or Docker socket and nothing on its root but the
   interpreter's directories, and evaluate `[1] + [2 << 1]` to `[1, 4]`. When bubblewrap is
   missing or blocked, or the container is not isolated so, the suite hard-errors
-  (`infra_required`). `GBENCH_SANDBOX` does not apply (not even `none`): the evaluator always runs
+  (`infra_required`). On macOS nothing has to be installed: the suite checks that the Seatbelt
+  sandbox refuses the home directory, reading and writing a file of gBench's, its environment, the
+  network, starting a process and signalling gBench, and hard-errors when any of them works or
+  cannot be checked. `GBENCH_SANDBOX` does not apply (not even `none`): the evaluator always runs
   in its container.
 - No other API key. Normal, Special and the agent verdicts are deterministic (no LLM judge).
 

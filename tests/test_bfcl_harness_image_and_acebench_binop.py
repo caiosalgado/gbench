@@ -518,7 +518,7 @@ def test_normal_rows_with_refused_binops_break_comparability(monkeypatch):
     assert "1 BinOp arguments in Normal replies" in res["leaderboard_comparable_reason"]
 
 
-def test_acebench_needs_the_isolated_evaluator_before_generating(monkeypatch):
+def test_acebench_needs_the_isolated_evaluator_before_generating(monkeypatch, bwrap_argv):
     # The evaluator's container is its own (GBENCH_SANDBOX no longer gates it): no bubblewrap
     # is a hard error.
     monkeypatch.setattr(AB.shutil, "which", lambda name: None)
