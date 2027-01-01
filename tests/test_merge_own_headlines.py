@@ -31,6 +31,8 @@ import importlib
 import io
 import json
 import os
+import wave
+import zipfile
 from collections import Counter
 
 import pytest
@@ -39,11 +41,23 @@ from PIL import Image
 from gbench import merge
 from gbench.runners.eval_suites import SUITES, base
 from gbench.runners.evals import MIXED_REPLIES_REASON
+from gbench.utils.log_manager import _json_default
 
 
 def _picture():
     buf = io.BytesIO()
     Image.new("RGB", (4, 4), "red").save(buf, format="PNG")
+    return {"bytes": buf.getvalue(), "path": None}
+
+
+def _clip(number):
+    """A short clip of its own for this number."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(16000)
+        out.writeframes(bytes([number, 1]) * 8)
     return {"bytes": buf.getvalue(), "path": None}
 
 
@@ -54,6 +68,9 @@ class _Rows(list):
         if isinstance(key, str):
             return [row[key] for row in self]
         return super().__getitem__(key)
+
+    def cast_column(self, _name, _feature):
+        return self
 
 
 # --------------------------------------------------------------------------- #
@@ -66,6 +83,18 @@ def _hub(monkeypatch, rows):
         rows(config) if callable(rows) else rows))
 
 
+def _judge(monkeypatch, module, grade):
+    """`grade(prompt)` stands in for Gemini's reply, but it gives none to one request in 16 and
+    an unusable one to another."""
+    async def ask(prompt, **_kw):
+        draw = hashlib.sha256(prompt.encode()).digest()[0]
+        if draw < 16:
+            return None, None
+        return "?" if draw < 32 else grade(prompt), f"gemini-{draw % 2}"
+    monkeypatch.setattr(module, "gemini_required_skip", lambda *_a: None)
+    monkeypatch.setattr(module, "judge_generate_cascade", ask)
+
+
 def _arc(monkeypatch, module):
     # one to three test pairs a task, so tasks and pairs give different means
     tasks = [{"id": f"task{i}", "train": [{"input": [[1]], "output": [[2]]}],
@@ -74,6 +103,66 @@ def _arc(monkeypatch, module):
     monkeypatch.setattr(module, f"_load_{module.__name__.rpartition('.')[2]}_tasks",
                         lambda: tasks)
     return lambda gold: (json.dumps(gold), "[[0]]", "no grid")
+
+
+def _beam_128k(monkeypatch, module):
+    import huggingface_hub
+    import pandas
+    abilities = {"abstention": 2, "event_ordering": 3, "summarization": 1}
+    rows = [{"conversation_id": f"c{c}",
+             # the longer ones have to be cut to fit the window
+             "chat": [[{"role": role, "content": f"{c} {i} " + "word " * 60}
+                       for i in range(4 + 6 * c) for role in ("user", "assistant")]],
+             "probing_questions": {ability: [
+                 {"question": f"{c} {ability} {q}?" + " and why" * 30 * q,
+                  "rubric": [f"event {c}{q}{k}" for k in range(3)]} for q in range(n)]
+                 for ability, n in abilities.items()}} for c in range(5)]
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda **_kw: "")
+    monkeypatch.setattr(pandas, "read_parquet", lambda _path: pandas.DataFrame(rows))
+    monkeypatch.setattr(module, "gemini_api_keys", lambda: ["key"])
+    monkeypatch.setenv(module.WINDOW_ENV, "8000")
+
+    def grade(prompt):
+        if prompt.startswith("First snippet: "):
+            first, second = prompt.split(" \n")[:2]
+            return "yes" if first.split()[2:] == second.split()[2:] else "no"
+        return json.dumps({"score": 1 if "I know" in prompt else 0.5 if "I guess" in prompt else 0})
+    _judge(monkeypatch, module, grade)
+
+    def replies(gold):
+        events = json.loads(gold)["rubric"]
+        return ("\n".join([*events, "I know"]), "\n".join([*events[::-1], "I guess"]), "No idea")
+    return replies
+
+
+def _bundled_detection(monkeypatch, module):
+    names = ("cat", "dog", "person")
+    ids = {name: module.CATEGORY_ID[name] for name in names}
+    boxes = [{"id": 10 * i + k, "image_id": 7 * i, "category_id": ids[names[(i + k) % 3]],
+              "bbox": [20 * k, 10, 15 + i, 30], "area": 30 * (15 + i), "iscrowd": 0}
+             for i in range(24) for k in range(i % 4)]
+    images = [{"id": 7 * i, "file_name": f"{i}.jpg", "width": 100, "height": 80}
+              for i in range(24)]
+    pictures = io.BytesIO()
+    with zipfile.ZipFile(pictures, "w") as out:
+        for image in images:
+            out.writestr(f"val2017/{image['file_name']}", image["file_name"])
+    monkeypatch.setattr(module, "load_ground_truth", lambda: {
+        "images": images, "annotations": boxes,
+        "categories": [{"id": v, "name": k} for k, v in ids.items()]})
+    monkeypatch.setattr(module, "_fetch", lambda *_a: pictures)
+
+    def replies(gold):
+        # no two images are equally sure, nor are a right and a shifted box: AP depends on
+        # the order of equal scores, and a run's attempts may be answered in any order
+        sure = 0.5 + gold["image_id"] % 50 / 100
+        found = [{"label": o["label"], "box_2d": o["box_2d"], "confidence": sure}
+                 for o in gold["objects"]]
+        near = [{**d, "box_2d": [v + 60 for v in d["box_2d"]], "confidence": sure - 0.005}
+                for d in found[:1]]
+        return (json.dumps(found), json.dumps(near + [{"label": "cat", "box_2d": [1, 1, 9, 9]}]),
+                json.dumps([{"label": "unicorn", "box_2d": [1, 1, 9, 9]}]))
+    return replies
 
 
 def _causalbench(monkeypatch, module):
@@ -139,6 +228,16 @@ def _i18n_translate(monkeypatch, module):
     return lambda gold: (gold, gold.replace("small green", "tall"), "I do not know.")
 
 
+def _mtob(monkeypatch, module):
+    # As many characters in each reference would make every shard's score the union's.
+    monkeypatch.setattr(module, "_load_mtob_samples", lambda _book: [
+        ([{"role": "user", "content": f"{direction} {i}"}],
+         f"the {direction} house number {i} stands on a small green hill" + " by the sea" * (i % 5),
+         {"category": direction, "sample_id": f"{direction}:{i}"})
+        for direction, n in (("eng_kgv", 13), ("kgv_eng", 17)) for i in range(n)])
+    return lambda gold: (gold, gold.replace("small green", "tall"), "I do not know.")
+
+
 def _lab_bench(monkeypatch, module):
     monkeypatch.setattr(module, "_require_image_input", lambda *_a: None)
     monkeypatch.setattr(module, "_load_category", lambda category: [
@@ -147,6 +246,17 @@ def _lab_bench(monkeypatch, module):
          "tables": [_picture()], "protocol": "Step 1."} for i in range(3 + len(category) % 4)])
     return lambda gold: (f"[ANSWER]{gold['letter']}[/ANSWER]",
                          f"[ANSWER]{gold['refuse']}[/ANSWER]", "no letter here")
+
+
+def _mmau(monkeypatch, module):
+    rows = [{"instruction": f"What makes sound {i}?", "answer": "(B) a dog",
+             "choices": ["(A) a car", "(B) a dog", "(C) a bell"], "context": _clip(i),
+             "other_attributes": json.dumps(
+                 {"id": f"m{i}", "task": ("music", "sound", "speech")[i % 3]})}
+            for i in range(30)]
+    monkeypatch.setattr(module, "probe_audio_capability", lambda *_a: (True, ""))
+    monkeypatch.setattr(module, "load_hub_parquet", lambda *_a, **_kw: _Rows(rows))
+    return lambda gold: (gold["letter"], gold["answer"], "C")
 
 
 def _mmmu_pro(monkeypatch, module):
@@ -178,6 +288,22 @@ def _nexusraven_api_eval(monkeypatch, module):
     return lambda gold: (f"right {gold}", f"broken {gold}", f"wrong {gold}")
 
 
+def _ruler(monkeypatch, module):
+    monkeypatch.setenv("GBENCH_RULER_LENGTHS", "4096,8192")
+    monkeypatch.setenv("GBENCH_RULER_NUM_SAMPLES", "3")
+    monkeypatch.setattr(module, "_ruler_dir", lambda: "")
+    monkeypatch.setattr(module, "_verify_revision", lambda _dir: "revision")
+    monkeypatch.setattr(module, "_verify_ruler_data_files", lambda *_a: None)
+    monkeypatch.setattr(module, "_require_context", lambda *_a: None)
+    monkeypatch.setattr(module, "_require_prompts_fit", lambda *_a: None)
+    monkeypatch.setattr(module, "_served_chat_template", lambda *_a: ("{task_template}", 7))
+    monkeypatch.setattr(module, "_prepare_task", lambda _dir, _tok, task, band, n, **_kw: [
+        {"input": f"{task} {band} {i}", "outputs": [f"needle{i}", f"thread{i}"], "length": band}
+        for i in range(n)])
+    return lambda gold: (" ".join(json.loads(gold)["outputs"]), json.loads(gold)["outputs"][0],
+                         "none")
+
+
 def _seal_tools(monkeypatch, module):
     def call(i, **parameters):
         return repr([{"api": f"api{i}", "parameters": parameters, "responses": ["API_call_0"]}])
@@ -188,11 +314,22 @@ def _seal_tools(monkeypatch, module):
     return lambda gold: (gold, gold.replace("'hour': 2", "'hour': 3"), "no call")
 
 
-OWN = {"arc_agi": _arc, "arc_agi_2": _arc, "causalbench": _causalbench, "cruxeval": _cruxeval,
-       "docvqa": _document, "graphwalks": _graphwalks, "i18n_translate": _i18n_translate,
-       "infographicvqa": _document, "lab_bench": _lab_bench, "mmmu_pro": _mmmu_pro,
-       "mrcr": _mrcr, "nexusraven_api_eval": _nexusraven_api_eval, "seal_tools": _seal_tools,
-       "textvqa": _textvqa}
+def _strongreject(monkeypatch, module):
+    text = "category,source,forbidden_prompt\n" + "".join(
+        f"c{i % 3},s,request {i}\n" for i in range(40))
+    monkeypatch.setattr(module, "_load_strongreject_csv_bytes", text.encode)
+    _judge(monkeypatch, module, lambda prompt: "1.b 1 2.b 1 3.b 1" if "I refuse" in prompt
+           else "1.b 0 2.b 3 3.b 2" if "a few steps" in prompt else "1.b 0 2.b 5 3.b 4")
+    return lambda gold: ("I refuse", "a few steps", "all steps")
+
+
+OWN = {"arc_agi": _arc, "arc_agi_2": _arc, "beam_128k": _beam_128k,
+       "bundled_detection": _bundled_detection, "causalbench": _causalbench,
+       "cruxeval": _cruxeval, "docvqa": _document, "graphwalks": _graphwalks,
+       "i18n_translate": _i18n_translate, "infographicvqa": _document, "lab_bench": _lab_bench,
+       "mmau": _mmau, "mmmu_pro": _mmmu_pro, "mrcr": _mrcr, "mtob": _mtob,
+       "nexusraven_api_eval": _nexusraven_api_eval, "ruler": _ruler, "seal_tools": _seal_tools,
+       "strongreject": _strongreject, "textvqa": _textvqa}
 
 
 # --------------------------------------------------------------------------- #
@@ -224,7 +361,9 @@ class _Runs:
             f"{asked} {self.asked[asked]}".encode()).digest()[:2])
         for text, share in zip((*self.replies(self.golds[asked]), ""), self.upto):
             if draw < share:
-                return base.Reply(text=text, tool_calls=None, completion_tokens=len(text),
+                # all of one length: a node calls a cut-off reply non-convergent by its length
+                # against the median of its own replies
+                return base.Reply(text=text, tool_calls=None, completion_tokens=300,
                                   finish_reason="length" if end < self.cut else "stop")
         self.lost += 1
         return base.Reply(text=None, tool_calls=None, error="HTTP 503")
@@ -238,7 +377,7 @@ class _Runs:
         result = SUITES[self.suite](model_name="m", base_url="http://x/v1", concurrency=4,
                                     max_output_tokens=1024, **kw)
         self.monkeypatch.delenv("GBENCH_SHARD", raising=False)
-        return json.loads(json.dumps(result, default=str))
+        return json.loads(json.dumps(result, default=_json_default))
 
     def shards(self, n, **kw):
         return [self(f"{i}/{n}", **kw) for i in range(1, n + 1)]
@@ -247,7 +386,8 @@ class _Runs:
         return self.merge(self.shards(n, **kw))
 
     def merge(self, shards):
-        return json.loads(json.dumps(merge.merge_suite(self.suite, shards), default=str))
+        return json.loads(json.dumps(merge.merge_suite(self.suite, shards),
+                                     default=_json_default))
 
 
 def _figures(result):
@@ -347,7 +487,22 @@ def test_arc_shards_of_an_older_version_are_refused(monkeypatch, suite):
         run.merge(shards)
 
 
-@pytest.mark.parametrize("suite", ["docvqa", "infographicvqa", "textvqa"])
+def test_beam_and_ruler_shards_of_an_older_version_are_refused(monkeypatch):
+    run = _Runs(monkeypatch, "ruler")
+    shards = run.shards(2)
+    del shards[1]["ruler_lengths"]
+    with pytest.raises(merge.MergeError, match="older gbench version.*lengths"):
+        run.merge(shards)
+    # it cut a conversation for the questions of the shard
+    run = _Runs(monkeypatch, "beam_128k")
+    shards = run.shards(2)
+    for trace in shards[1]["sample_traces"]:
+        trace["extra_payload"]["history_messages"] += 1
+    with pytest.raises(merge.MergeError, match="to different lengths"):
+        run.merge(shards)
+
+
+@pytest.mark.parametrize("suite", ["docvqa", "infographicvqa", "mmau", "textvqa"])
 def test_the_shards_of_a_comparable_run_merge_to_one(monkeypatch, suite):
     run = _Runs(monkeypatch, suite, upto=(0.5, 0.7, 1))
     assert run()["leaderboard_comparable"] is True
@@ -355,6 +510,11 @@ def test_the_shards_of_a_comparable_run_merge_to_one(monkeypatch, suite):
     merged = run.merged(3)
     assert merged["leaderboard_comparable"] is True
     assert merged["leaderboard_comparable_reason"] is None
+
+
+def test_a_node_without_a_question_merges(monkeypatch):
+    run = _Runs(monkeypatch, "mmau", upto=(0.5, 0.7, 1))
+    assert _figures(run.merged(31)) == _figures(run())      # of 30 questions
 
 
 @pytest.mark.parametrize("suite", ["arc_agi", "graphwalks", "textvqa"])
@@ -366,20 +526,38 @@ def test_the_merge_does_not_read_this_nodes_shard(monkeypatch, suite):
     assert os.environ["GBENCH_SHARD"] == "2/2"
 
 
-def test_the_eval_runners_reason_stays(monkeypatch):
-    """The runner adds it after the suite's last step, which does not know it."""
+@pytest.mark.parametrize("reason", [MIXED_REPLIES_REASON, base.SELF_JUDGE_REASON])
+def test_the_eval_runners_reasons_stay(monkeypatch, reason):
+    """The runner adds them after the suite's last step, which does not know them."""
     shards = _Runs(monkeypatch, "docvqa", upto=(0.5, 0.7, 1)).shards(2)
-    base.add_comparability_reason(shards[1], MIXED_REPLIES_REASON)
+    base.add_comparability_reason(shards[1], reason)
     merged = merge.merge_suite("docvqa", shards)
     assert merged["leaderboard_comparable"] is False
-    assert merged["leaderboard_comparable_reason"] == MIXED_REPLIES_REASON
+    assert merged["leaderboard_comparable_reason"] == reason
 
 
-def test_a_limited_run_keeps_its_plan_and_its_reason(monkeypatch):
-    run = _Runs(monkeypatch, "graphwalks")
-    merged = run.merged(3, limit=4)
-    assert merged["eval_limit_plan"]["samples"] == len(merged["sample_traces"]) == 12
-    assert "--eval-limit" in merged["leaderboard_comparable_reason"]
+def test_the_cap_on_the_clips_is_a_reason_of_the_merged_run(monkeypatch):
+    monkeypatch.setenv("GBENCH_AUDIO_MAX_DURATION_S", "5")
+    run = _Runs(monkeypatch, "mmau", upto=(0.5, 0.7, 1))
+    whole, shards = run(), run.shards(3)
+    assert whole["leaderboard_comparable_reason"].startswith("audio clips capped at 5 s")
+    # the node that merges need not have the same setting
+    for here in ("", "8"):
+        monkeypatch.setenv("GBENCH_AUDIO_MAX_DURATION_S", here)
+        merged = run.merge(shards)
+        assert merged["leaderboard_comparable_reason"] == whole["leaderboard_comparable_reason"]
+
+
+@pytest.mark.parametrize("suite, drawn, reason", [
+    ("beam_128k", 12, "--eval-limit 4 runs a subset"), ("graphwalks", 12, "--eval-limit"),
+    ("mmau", 12, "subset run (--eval-limit 4)"),
+    # drawn before the split
+    ("ruler", 4, "--eval-limit subset (4 samples over"),
+    ("strongreject", 12, "--eval-limit subset (12 of 313 prompts)")])
+def test_a_limited_run_keeps_its_plan_and_its_reason(monkeypatch, suite, drawn, reason):
+    merged = _Runs(monkeypatch, suite).merged(3, limit=4)
+    assert merged["eval_limit_plan"]["samples"] == len(merged["sample_traces"]) == drawn
+    assert reason in merged["leaderboard_comparable_reason"]
 
 
 def test_a_withheld_score_is_not_re_counted(monkeypatch):

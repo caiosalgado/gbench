@@ -34,7 +34,7 @@ import pytest
 
 from gbench import cli, pool
 from gbench.core.config import BenchmarkConfig
-from gbench.core.models import ModelConfig, ModelFormat
+from gbench.core.models import ModelConfig, ModelFormat, ModelRegistry
 from gbench.runners import evals as E
 from gbench.runners.eval_suites import SUITES, base
 from gbench.utils import sample_journal as J
@@ -260,6 +260,59 @@ def test_a_scorer_crash_costs_no_saved_reply_and_every_sample_is_rescored(tmp_pa
     assert result["resume"]["sessions"] == 2
     assert result["resume"]["model_identity"] == "unverified"
     assert _journals(tmp_path) == []                      # the result is saved
+
+
+@pytest.mark.parametrize("model_args", [
+    ["--models", "org/m"],
+    ["--models", "org/m", "--remote-endpoint", "http://127.0.0.1:1/v1", "--tokenizer", "org/m"],
+    ["--models", "m", "--served-model-id", "org/m"],
+])
+def test_cli_rescores_a_saved_reply_without_a_server(tmp_path, stub, model_args, monkeypatch):
+    monkeypatch.setattr(cli, "registry", ModelRegistry())
+    monkeypatch.setattr(cli, "DEFAULT_CONFIG", BenchmarkConfig())
+    s = stub()
+    samples = _samples(1)
+    journal = _interrupted(tmp_path, s, after=1, samples=samples)
+    original = journal.read_bytes()
+    out = tmp_path / "results"
+    argv = ["--rescore-only", *model_args, "--evals", "gsm8k",
+            "--max-output-tokens", "256", "--results-dir", str(out)]
+    with mock.patch.dict(SUITES, {"gsm8k": _suite(samples)}), \
+            mock.patch("urllib.request.urlopen", side_effect=OSError("offline")) as http:
+        assert cli.main(argv) == 0
+    http.assert_not_called()
+    [result] = out.rglob("eval_gsm8k_m_remote-endpoint.json")
+    data = json.loads(result.read_text(encoding="utf-8"))
+    assert data["served_model_id"] == "org/m"
+    assert data["correct_answers"] == 1
+    assert data["resume"]["replies_replayed"] == 1
+    assert data["resume"]["samples_requested"] == 0
+    assert journal.read_bytes() == original
+    metadata = json.loads((result.parent / "metadata.json").read_text(encoding="utf-8"))
+    env = metadata["conditions"][0]["scaffold"]["pinned"]["serving_environment"]
+    assert not env["gbench_started_server"] and env["endpoint"] is None
+    assert env["num_gpus"] is None
+
+
+def test_cli_rescore_dry_run_plans_no_server(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "registry", ModelRegistry())
+    monkeypatch.setattr(cli, "DEFAULT_CONFIG", BenchmarkConfig())
+    assert cli.main(["--rescore-only", "--models", "m", "--evals", "gsm8k",
+                     "--dry-run", "--results-dir", str(tmp_path)]) == 0
+    plan = capsys.readouterr().out
+    assert "without a model server" in plan and "vllm serve" not in plan
+
+
+@pytest.mark.parametrize("extra", [
+    ["--remote-endpoint", "http://127.0.0.1:1/v1", "--tokenizer", "org/m"],
+    ["--models", "m", "--golden"], ["--models", "m", "--preflight"],
+    ["--models", "m", "--smoke"], ["--models", "m", "--input-lengths", "128"],
+])
+def test_cli_rescore_refuses_live_modes_and_model_discovery(extra, capsys):
+    with mock.patch("urllib.request.urlopen") as http, pytest.raises(SystemExit) as stop:
+        cli.main(["--rescore-only", "--evals", "gsm8k", *extra])
+    assert stop.value.code == 2 and "--rescore-only" in capsys.readouterr().err
+    http.assert_not_called()
 
 
 def test_attempts_and_duplicate_samples_each_get_their_own_reply_once(tmp_path, stub):
@@ -708,22 +761,24 @@ def test_a_pool_resumes_and_does_not_learn_a_resumed_duration(tmp_path, stub, mo
     assert pool._clean_result(path) is True
 
 
-def test_the_pool_tells_its_suites_where_to_look(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", ["--resume-samples", "--rescore-only"])
+def test_the_pool_tells_its_suites_where_to_look(tmp_path, monkeypatch, mode):
     seen = {}
 
     def run_pool(plan, base_argv, root, opts, **kw):
         seen["env"] = kw["child_env"]("gsm8k", {})
         seen["argv"] = base_argv("gsm8k") if callable(base_argv) else base_argv
+        seen["metrics_url"] = kw["gate"].url
         raise SystemExit(0)
     monkeypatch.setattr(pool, "run_pool", run_pool)
-    parser = cli.create_parser()
     argv = ["--models", "org/m", "--evals", "gsm8k", "--evals-only", "--parallel-suites", "2",
-            "--remote-endpoint", "http://127.0.0.1:1/v1", "--results-dir", str(tmp_path),
-            "--resume-samples"]
+            "--remote-endpoint", "http://127.0.0.1:1/v1", "--tokenizer", "org/m",
+            "--results-dir", str(tmp_path), mode]
     with pytest.raises(SystemExit):
-        pool.run_pool_cli(parser.parse_args(argv), argv, parser, ["gsm8k"])
+        cli.main(argv)
     assert seen["env"] == {"GBENCH_REUSE_ROOT": str(tmp_path.absolute())}
-    assert "--resume-samples" in seen["argv"]
+    assert mode in seen["argv"]
+    assert (seen["metrics_url"] is None) == (mode == "--rescore-only")
 
 
 def test_the_web_results_views_do_not_list_a_journal():

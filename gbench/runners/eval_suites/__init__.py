@@ -94,6 +94,7 @@ from .mmmu_pro import run_mmmu_pro
 from .mobilegym import run_mobilegym
 from .mobilegym_pp import run_mobilegym_pp
 from .mrcr import run_mrcr
+from .mtob import run_mtob
 from .multi_swe_bench import run_multi_swe_bench
 from .multilingual_mmlu import run_multilingual_mmlu
 from .multipl_e import run_multipl_e
@@ -245,6 +246,7 @@ SUITES = {
     "mobilegym": run_mobilegym,
     "mobilegym_pp": run_mobilegym_pp,
     "mrcr": run_mrcr,
+    "mtob": run_mtob,
     "multi_swe_bench": run_multi_swe_bench,
     "multilingual_mmlu": run_multilingual_mmlu,
     "multipl_e": run_multipl_e,
@@ -499,6 +501,7 @@ __all__ = [
     "run_mobilegym",
     "run_mobilegym_pp",
     "run_mrcr",
+    "run_mtob",
     "run_multi_swe_bench",
     "run_multilingual_mmlu",
     "run_multipl_e",

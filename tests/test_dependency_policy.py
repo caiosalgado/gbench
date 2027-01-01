@@ -134,6 +134,8 @@ EXPLAINED = {
     "tool_manager": "a module of the API-Bank checkout (GBENCH_APIBANK_DIR)",
     "rouge": "upstream API-Bank's evaluator.py response ROUGE-L dependency; api_bank checks for it at run time",
     "matharena": "the vendored MathArena package itself (matharena_src)",
+    "packaging": ("a dependency of datasets; --doctor compares versions with it and falls back to "
+                  "a presence check without it"),
     "axle": ("MathArena's Lean client: the gbench-matharena:b89f2f0a image installs it; the final-answer "
              "grader never calls it, and host-side unit tests stub it"),
     "lean_explore": "MathArena's Lean search tool, imported lazily and never called by the grader",

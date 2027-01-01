@@ -131,10 +131,10 @@ class Competition(NamedTuple):
 COMPETITIONS: Dict[str, Competition] = {
     "hmmt/hmmt_feb_2026": Competition(
         "hmmt/hmmt_feb_2026", "HMMT February 2026", "MathArena/hmmt_feb_2026",
-        "02fba4f74d8e68e73e66a02d540fd979c05c274c"),
+        "589a53fe152febc0f4f99f3e561007bf8da8e664"),
     "aime/aime_2026": Competition(
         "aime/aime_2026", "AIME 2026", "MathArena/aime_2026",
-        "d2de22f3c656b4f56cf8981212186377d1e23bc3"),
+        "d61f486805306e6e6b5913504c07763a99e1b112"),
 }
 
 

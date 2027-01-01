@@ -17,13 +17,26 @@
 
 import json
 from pathlib import Path
+import sys
+from unittest.mock import patch
+
 import pytest
 from gbench.runners.eval_suites.loader import discover_and_register_plugins, CUSTOM_PILLARS
 from gbench.runners.eval_suites.custom_jsonl import _load_custom_jsonl_samples, _eval_custom_jsonl
 from gbench.runners.eval_suites import SUITES
 
 
-def test_plugin_discovery_and_registration():
+@pytest.fixture
+def isolated_plugins(monkeypatch):
+    # Discovery mutates both registries and prepends plugin directories to sys.path.
+    # Later tests import every registered suite as a built-in module.
+    monkeypatch.delenv("GBENCH_EVAL_PLUGINS_PATH", raising=False)
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    with patch.dict(SUITES), patch.dict(CUSTOM_PILLARS):
+        yield
+
+
+def test_plugin_discovery_and_registration(isolated_plugins):
     examples_dir = Path(__file__).parent.parent / "examples" / "custom_evals"
     assert examples_dir.exists()
 
@@ -50,6 +63,19 @@ def test_custom_jsonl_loader():
     assert extra["eval_type"] == "contains"
 
 
+def test_custom_jsonl_loader_accepts_a_utf8_byte_order_mark(tmp_path):
+    """Windows PowerShell's `Set-Content -Encoding utf8` writes one."""
+    rows = '{"prompt": "Capital of C\u00f4te d\'Ivoire?", "answer": "Yamoussoukro"}\n'
+    plain, marked = tmp_path / "plain.jsonl", tmp_path / "marked.jsonl"
+    plain.write_text(rows * 2, encoding="utf-8")
+    marked.write_text(rows * 2, encoding="utf-8-sig")
+    assert marked.read_bytes().startswith(b"\xef\xbb\xbf")
+
+    samples = _load_custom_jsonl_samples(marked)
+    assert len(samples) == 2
+    assert samples == _load_custom_jsonl_samples(plain)
+
+
 def test_custom_jsonl_eval_matching():
     # Exact / Substring
     assert _eval_custom_jsonl("The capital of France is Paris.", "Paris") is True
@@ -65,7 +91,7 @@ def test_custom_jsonl_eval_matching():
     assert _eval_custom_jsonl("Option C", "B") is False
 
 
-def test_plugin_dynamic_sample_loading(tmp_path):
+def test_plugin_dynamic_sample_loading(tmp_path, isolated_plugins):
     plugin_file = tmp_path / "dynamic_sample_plugin.py"
     plugin_code = """
 from typing import List, Tuple, Dict, Any
@@ -84,7 +110,7 @@ def run_dynamic_sample_plugin(model_name, base_url, **kwargs):
     assert CUSTOM_PILLARS.get("dynamic_sample_plugin") == "Dynamic Domain"
 
 
-def test_recursive_subdirectory_discovery(tmp_path):
+def test_recursive_subdirectory_discovery(tmp_path, isolated_plugins):
     sub = tmp_path / "domain" / "specialized"
     sub.mkdir(parents=True)
     plugin_code = """
@@ -548,6 +574,58 @@ def test_the_final_answer_of_a_long_reply_is_read_in_linear_time(unit):
     _CJ._final_number(reply)
     _CJ._final_number(reply + "\nAnswer: 25")
     assert time.process_time() - start < 10
+
+
+@pytest.mark.parametrize("shard, limit", [("", 2), ("2/2", 2), ("2/2", 1), ("9/9", 1)])
+def test_custom_jsonl_draws_the_limit_within_the_shard(tmp_path, monkeypatch, shard, limit):
+    from gbench.runners.eval_suites import base
+
+    async def reply(**kw):
+        return base.Reply("yes", None, "stop")
+
+    monkeypatch.setattr(base, "_send_single_request", reply)
+    monkeypatch.setenv("GBENCH_SHARD", shard)
+    rows = [{"prompt": str(i), "gold": "yes", "category": "math" if i < 4 else "english"}
+            for i in range(8)]
+
+    def selected(name):
+        path = tmp_path / name
+        # Blank lines do not take a position in the ordered dataset.
+        path.write_text("\n\n".join(json.dumps(row) for row in rows))
+        result = _CJ.run_custom_jsonl(path, "m", "http://127.0.0.1:9/v1", 1, limit=limit)
+        traces = result["sample_traces"]
+        assert result["eval_limit_plan"]["samples"] == len(traces)
+        if shard == "9/9":
+            assert result["empty_shard"] and result["full_set_items"] == len(rows)
+            assert not traces
+            return []
+        indices = [t["global_idx"] for t in traces]
+        assert len(indices) == limit
+        assert indices == [int(t["messages"][-1]["content"]) for t in traces]
+        assert len({rows[i]["category"] for i in indices}) == limit
+        if shard:
+            assert set(indices) <= {1, 3, 5, 7}
+        return indices
+
+    # The scaffold identifies a custom dataset by its contents, independent of its path.
+    assert selected("questions.jsonl") == selected("renamed.jsonl")
+
+
+def test_custom_jsonl_plans_and_counts_only_the_attempts_it_runs(tmp_path, monkeypatch):
+    from gbench.runners.eval_suites import base
+
+    async def reply(**kw):
+        return base.Reply("4", None, "stop")
+
+    monkeypatch.setattr(base, "_send_single_request", reply)
+    monkeypatch.setenv("GBENCH_SHARD", "1/2")
+    path = tmp_path / "math.jsonl"
+    path.write_text('{"prompt": "2+2?", "gold": 4}\n'
+                    '{"prompt": "1+3?", "gold": 4, "eval_type": "numeric", "answer_from": "final"}\n')
+    result = _CJ.run_custom_jsonl(path, "m", "http://127.0.0.1:9/v1", 1, limit=1, attempt_count=2)
+    assert result["eval_limit_plan"]["samples"] == 1
+    assert result["eval_limit_plan"]["generations"] == len(result["sample_traces"]) == 2
+    assert "no_final_answer_responses" not in result
 
 
 def test_a_run_counts_the_replies_that_state_no_final_answer(tmp_path, monkeypatch):

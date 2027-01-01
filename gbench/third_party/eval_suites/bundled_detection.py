@@ -53,7 +53,7 @@ import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 from .limit_plan import base_attempts, eval_limit_plan
 from .base import download, gbench_cache_dir, is_scored, run_eval_suite
-from .metrics import record_budget_cutoffs
+from .metrics import record_budget_cutoffs, source_item
 from .sampling import parse_shard, shard_select, stratified_indices
 
 logger = logging.getLogger(__name__)
@@ -440,6 +440,11 @@ def run_bundled_detection(
         max_output_tokens=kwargs.get("max_output_tokens"),
     )
     result["eval_limit_plan"] = eval_plan
+    return _finish(result)
+
+
+def _finish(result: Dict[str, Any]) -> Dict[str, Any]:
+    """The suite's result from base's, or from the merged shards' (merge_shards)."""
     # Every scored trace goes in: COCO counts ground truth on every image, so a reply with no
     # usable box is an image with zero detections, not an image with no objects. A request that
     # got no reply from the endpoint is a harness error (base marks it scoring_excluded): its
@@ -479,10 +484,11 @@ def run_bundled_detection(
     result["dataset"] = ("COCO 2017 val (images.cocodataset.org val2017.zip + "
                          "annotations_trainval2017.zip instances_val2017.json)")
     # The images scored; repeated attempts of one image count once.
-    n_images = len({t.get("source_sample_idx", i) for i, t in enumerate(traces) if is_scored(t)})
+    n_images = len({source_item(t) for t in scored})
     scope = f"on {n_images:,} of the {N_IMAGES:,} val2017 images"
-    if kwargs.get("limit"):
-        scope += f" (--eval-limit {kwargs['limit']} subset)"
+    limit = result["eval_limit_plan"]["limit"]
+    if limit:
+        scope += f" (--eval-limit {limit} subset)"
     if os.environ.get("GBENCH_SHARD"):
         scope += f" (GBENCH_SHARD {os.environ['GBENCH_SHARD']} shard)"
     reasons = ["zero-shot chat-VLM detection with gbench's prompt (COCO defines none for a chat "
@@ -498,3 +504,9 @@ def run_bundled_detection(
     result["leaderboard_comparable"] = False
     result["leaderboard_comparable_reason"] = "; ".join(reasons)
     return result
+
+
+def merge_shards(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """gbench --merge: the run's own figures and reasons, over the union."""
+    from ...merge import merge_and_finish
+    return merge_and_finish("bundled_detection", results, _finish)

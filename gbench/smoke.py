@@ -95,6 +95,14 @@ GEMINI_SUITES = frozenset({
 #: (each records it: temperature_note, thinking_not_applied_reason).
 LOGPROB_SUITES = frozenset({"mmlu", "wmdp"})
 
+#: Every suite scored from /v1/completions log-probabilities (LOGPROB_SUITES and the pretraining
+#: suites that score through loglikelihood_common). They generate no answer, so the default
+#: --max-output-tokens need not fit --max-model-len. web/src/utils/cliPreview.ts has a copy.
+COMPLETION_LOGPROB_SUITES = LOGPROB_SUITES | {
+    "arc_challenge", "arc_easy", "boolq", "hellaswag", "lambada_openai", "long_context_ppl",
+    "paloma", "piqa", "truthfulqa_mc", "wikitext", "winogrande",
+}
+
 #: Agent suites: their first reply asks for an action, so the request after it (the action's
 #: result going back to the model) is the evidence that the action ran.
 AGENT_SUITES = frozenset({
@@ -449,6 +457,7 @@ def _registry() -> Dict[str, Callable[[Optional[str]], Any]]:
             _mod("harmbench_copyright").require_packages
         ),
         "i18n_translate": lambda _u: _i18n_translate(),
+        "mtob": lambda _u: _call_raises(_mod("mtob")._require_sacrebleu),
         "librispeech_asr": lambda _u: _call_tuple(
             _mod("librispeech_asr").check_normalizer
         ),

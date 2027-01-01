@@ -137,7 +137,7 @@ evals = [
     "pycocotools==2.0.11",
     # i18n_translate -> sacrebleu's "wmt19" test-set definition and sacreBLEU BLEU / chrF scoring
     # (the suite downloads data.statmt.org/wmt19/translation-task/test.tgz itself); the suite
-    # hard-errors (infra_required) without it.
+    # hard-errors (infra_required) without it, and so does mtob (chrF).
     "sacrebleu==2.6.0",
     # The main env keeps swebench 4.1 (PINNED >=4.1,<5; v4's harness layout). copilot_bench_swe
     # and swe_bench_multilingual score with swebench 5.0.2 in the local image gbench-swebench-v5:5.0.2

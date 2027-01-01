@@ -190,12 +190,24 @@ def block_bootstrap_percentile_ci(
             keep = max(1, int(round(b.size * frac)))
             ci_blocks.append(b if keep >= b.size
                              else b[rng0.integers(0, b.size, size=keep)])
+    # Fixed-length decodes have the same number of gaps per request.
+    # Gather whole rows in one operation rather than joining nb arrays
+    # on every draw. Check after filtering and proportional subsampling.
+    matrix = None
+    if all(block.size == ci_blocks[0].size for block in ci_blocks):
+        if ci_blocks is not clean:
+            pooled = np.concatenate(ci_blocks)
+        matrix = pooled.reshape(nb, -1)
     rng = np.random.default_rng(seed)
     boot = np.empty(int(n_boot), dtype=float)
     for i in range(int(n_boot)):
         pick = rng.integers(0, nb, size=nb)
-        cat = np.concatenate([ci_blocks[j] for j in pick])
-        boot[i] = np.percentile(cat, p)
+        if matrix is None:
+            sample = np.concatenate([ci_blocks[j] for j in pick])
+        else:
+            sample = matrix[pick]
+        # Both paths make a private copy. Partition it in place.
+        boot[i] = np.percentile(sample, p, overwrite_input=True)
     lo = float(np.percentile(boot, (1.0 - ci) / 2.0 * 100.0))
     hi = float(np.percentile(boot, (1.0 + ci) / 2.0 * 100.0))
     return {"value": point, "ci_low": lo, "ci_high": hi,

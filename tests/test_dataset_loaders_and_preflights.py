@@ -461,7 +461,7 @@ def test_load_hub_parquet_refuses_a_part_of_a_split(names, error, tmp_path, monk
 @pytest.mark.parametrize("suite, loader, args, files", [
     ("librispeech_asr", "_load_librispeech_split_rows", ["clean"], "clean/test/*.parquet"),
     ("fleurs_asr", "_load_fleurs_lang_rows", ["hi_in"], "parquet-data/hi_in/test-*.parquet"),
-    ("mmau", "_load_mmau_samples", [], "data/test_mini-*.parquet"),
+    ("mmau", "_load_mmau_samples", [], "test_mini.parquet"),
     ("textvqa", "_load_textvqa_samples", [], "data/validation-*.parquet"),
     ("chartqa", "_load_chartqa_samples", [], "data/test-*.parquet"),
 ])

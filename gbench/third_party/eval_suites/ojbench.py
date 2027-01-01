@@ -203,6 +203,15 @@ def check_ojbench_prerequisites() -> Tuple[bool, str]:
         return False, "docker daemon not reachable. " + build
     if subprocess.run(["docker", "image", "inspect", _image()], capture_output=True).returncode != 0:
         return False, f"image {_image()!r} not found. " + build
+    probe = subprocess.run(
+        ["docker", "run", "--rm", "--network", "none", "--entrypoint", "python",
+         _image(), "-c", "import dmoj.cptbox.tracer"],
+        capture_output=True, text=True, timeout=60,
+    )
+    if probe.returncode != 0:
+        tail = (probe.stderr or probe.stdout or "").strip()[-300:]
+        return False, (f"image {_image()!r} cannot import dmoj.cptbox.tracer on this host kernel "
+                       f"({tail}). Rebuild with the patched docker/ojbench.Dockerfile. " + build)
     td = _testdata_dir()
     if not td or not os.path.isdir(os.path.join(td, "NOI")) or not os.path.isdir(os.path.join(td, "ICPC")):
         return False, ("OJBench testdata not found: set GBENCH_OJBENCH_TESTDATA (legacy alias "

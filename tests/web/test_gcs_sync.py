@@ -412,6 +412,53 @@ def test_list_runs_dedup_respects_host_commit_and_trace_boundaries(tmp_path):
         mgr.get_run_traces("04-12-160000", "bfcl")
 
 
+@pytest.mark.parametrize("source", ["local", "gcs"])
+def test_oversized_sibling_does_not_hide_the_requested_traces(tmp_path, source):
+    """eval_mmlu_* also matches mmlu_pro and the run's other models. A sibling
+    above the size cap is skipped, and is an error only when nothing matches."""
+
+    def _result(suite, model, traces):
+        return json.dumps(
+            {"eval_name": suite, "model_name": model, "sample_traces": traces}
+        )
+
+    big = [{"sample_idx": 0, "prompt": "x" * 2048}]
+    files = {
+        "metadata.json": json.dumps(
+            {"timestamp": "04-12-170000", "host": "h1"}
+        ),
+        "eval_mmlu_a-big_hf.json": _result("mmlu", "org/a-big", big),
+        "eval_mmlu_pro_a_hf.json": _result("mmlu_pro", "org/z", big),
+        "eval_mmlu_z_hf.json": _result("mmlu", "org/z", [{"sample_idx": 7}]),
+    }
+    store: dict[str, bytes] = {}
+    if source == "local":
+        run_dir = tmp_path / "results" / "04-12-170000"
+        run_dir.mkdir(parents=True)
+        for name, text in files.items():
+            (run_dir / name).write_text(text, encoding="utf-8")
+    else:
+        for name, text in files.items():
+            store[f"team-runs/04-12-170000/{name}"] = text.encode("utf-8")
+    mgr = GcsSyncManager(
+        results_dir=tmp_path / "results",
+        bucket="private-gbench-bucket",
+        prefix="team-runs",
+        client_factory=lambda: _FakeClient(store),
+    )
+    out = mgr.get_run_traces(
+        "04-12-170000", "mmlu", model="org/z", max_bytes=1024
+    )
+    assert out["total"] == 1
+    assert out["traces"][0]["sample_idx"] == 7
+    with pytest.raises(ValueError, match="eval_mmlu_a-big_hf.json exceeds"):
+        mgr.get_run_traces(
+            "04-12-170000", "mmlu", model="org/a-big", max_bytes=1024
+        )
+    with pytest.raises(FileNotFoundError):
+        mgr.get_run_traces("04-12-170000", "gpqa", max_bytes=1024)
+
+
 def test_gcs_trace_size_checked_before_download_and_compare_provenance(
     tmp_path,
 ):

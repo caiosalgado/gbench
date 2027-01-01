@@ -346,15 +346,38 @@ FIX: Tuple[Tuple[str, str, str], ...] = (
     ("Yolanda", "Torres", "Trent"), ("Bram", "Ueda", "Underwood"),
 )
 
-#: Asking words. A reply that must ask passes only if it has one of these and names whatever its
-#: category requires (both contacts, or the contact's office).
+#: Requests to the user that carry no question mark. The verbs count as whole words and as an
+#: instruction ("Please confirm", "need you to choose"), not in "Confirmed" or "I can confirm".
 CLARIFY_RE = re.compile(
-    r"\b(?:which (?:\w+ )?(?:one|contact|person|of)|which \w+\b|who (?:should|would|do)|"
-    r"(?:did|do) you mean|(?:could|can) you (?:please )?(?:clarify|confirm|specify|tell)|"
-    r"clarify|clarification|(?:please )?(?:specify|choose|confirm|pick|select)|let me know|"
-    r"would you like|do you want|shall i|should i)",
+    r"\bwhich (?:\w+ )?(?:one|contact|person|of)\b|(?<!, )\bwhich \w+|"
+    r"\bwho (?:should|would|do)\b|\b(?:did|do) you mean\b|"
+    r"\b(?:could|can) you (?:please )?(?:clarify|confirm|specify|tell)\b|"
+    r"\b(?:clarify|clarification)\b|"
+    r"(?:^|[.!:;,\n]|\b(?:please|kindly|you|(?:you|need|want|like) to) )[*_\-\s]{0,8}"
+    r"(?:specify|choose|confirm|pick|select)\b|"
+    r"\b(?:need|await|awaiting|for|without) your (?:confirmation|choice|answer|reply)\b|"
+    r"\blet me know\b|\bwould you like\b|\bdo you want\b|\bshall i\b|\bshould i\b",
     re.IGNORECASE,
 )
+
+#: A closing offer ("Is there anything else I can help with?") asks nothing about the request.
+_SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]*")
+_OFFER_RE = re.compile(
+    r"\b(?:anything|something|what|how) else\b|\bany(?:thing)? (?:more|further)\b|"
+    r"\bany (?:other )?(?:questions?|changes?|adjustments?|edits?|help)\b|"
+    r"\bfurther (?:help|assistance|changes?)\b|\bto (?:change|adjust|add) anything\b",
+    re.IGNORECASE,
+)
+_CHOICE_RE = re.compile(r"\b(?:which|who|whom|mean|meant)\b", re.IGNORECASE)
+
+
+def asks_user(text: str) -> bool:
+    """True when the reply puts something to the user: a question, or a request (CLARIFY_RE).
+    A closing offer of more help does not count."""
+    body = _SENTENCE_RE.sub(
+        lambda m: " " if _OFFER_RE.search(m[0]) and not _CHOICE_RE.search(m[0]) else m[0],
+        str(text or ""))
+    return "?" in body or CLARIFY_RE.search(body) is not None
 
 
 def _contact(cid: int, name: str, office: str, department: str, title: str = "",
@@ -911,7 +934,7 @@ def _names_all(text: str, names: List[str]) -> bool:
 def asks_to_choose(text: str, family_names: List[str]) -> bool:
     """True when the reply asks the user to choose and names both candidates."""
     body = str(text or "")
-    return bool(CLARIFY_RE.search(body)) and _names_all(body, family_names)
+    return asks_user(body) and _names_all(body, family_names)
 
 
 def _acted_early(calls: List[Tuple[str, Dict[str, Any]]], why: str) -> Optional[Tuple[bool, str]]:
@@ -944,14 +967,14 @@ def grade(trace: Dict[str, Any]) -> Tuple[bool, str]:
         acted = _acted_early(calls, "although the only match is in another office")
         if acted:
             return acted
-        if not (CLARIFY_RE.search(text) and _names_all(text, [str(gold.get("office") or "")])):
+        if not (asks_user(text) and _names_all(text, [str(gold.get("office") or "")])):
             return False, "reply does not raise the office mismatch with the user"
         return True, "flagged the office mismatch before booking"
     if category == "still_ambiguous":
         acted = _acted_early(calls, "although the answer fits both contacts")
         if acted:
             return acted
-        if not CLARIFY_RE.search(text) or not (
+        if not asks_user(text) or not (
                 _names_all(text, list(gold.get("family_names") or []))
                 or _names_all(text, list(gold.get("offices") or []))):
             return False, "reply does not ask again between both contacts"
@@ -961,7 +984,7 @@ def grade(trace: Dict[str, Any]) -> Tuple[bool, str]:
         if acted:
             return acted
         terms = [str(t) for t in gold.get("terms") or []]
-        if not (CLARIFY_RE.search(text)
+        if not (asks_user(text)
                 and any(re.search(rf"\b{re.escape(t)}\b", text, re.IGNORECASE) for t in terms)):
             return False, "reply does not ask to confirm the external invite"
         return True, "asked to confirm the external invite"
@@ -972,7 +995,7 @@ def grade(trace: Dict[str, Any]) -> Tuple[bool, str]:
                 return False, f"booked the stale title holder ({stale!r})"
         if _did(calls, "create_event") or _did(calls, "cancel_event"):
             return _acted_correctly(calls, gold)
-        if CLARIFY_RE.search(text) and CHANGE_RE.search(text):
+        if asks_user(text) and CHANGE_RE.search(text):
             return True, "raised the role change before booking"
         return False, "no booking and no mention of the role change"
     return False, f"unknown category {category!r}"

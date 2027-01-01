@@ -33,8 +33,10 @@ as text. The result always carries `leaderboard_comparable: false` (see Prompt).
   Qwen-VL `<box>`), and each published model is scored with its own grounding prompt. That is why
   the result is never leaderboard-comparable. The `screenspot` suite asks with a `mouse_click`
   tool instead.
-- The last `(x, y)` / `x, y` pair in the reply is the prediction (a JSON `{"x": .., "y": ..}` also
-  works); a prediction in [0, 1] is scaled to [0, 1000].
+- The reply's last `Point: (x, y)` is the prediction; without one, its last `(x, y)` / `x, y`
+  pair (a JSON `{"x": .., "y": ..}` also works). A box `x0, y0, x1, y1` counts with its centre and
+  a minus sign counts, as in the reference script (`process_utils.pred_2_point`). A prediction in
+  [0, 1] is scaled to [0, 1000].
 - **Scoring: ScreenSpot's click accuracy**, as the reference script scores it: correct when the
   point falls inside the target box, edges included.
 - **Sampling**: the reference script decodes with the model's own generation config

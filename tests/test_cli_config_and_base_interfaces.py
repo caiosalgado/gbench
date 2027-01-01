@@ -414,6 +414,17 @@ def test_eval_names_are_case_insensitive(monkeypatch):
     assert args.evals == ["gpqa", "gsm8k"]
 
 
+def test_plugins_with_none_discovered_is_refused(monkeypatch, capsys, tmp_path):
+    monkeypatch.delenv("GBENCH_EVAL_PLUGINS_PATH", raising=False)
+    for argv in (
+        [*REMOTE, "--evals", "plugins"],
+        [*REMOTE, "--evals-only", "--eval-plugins-dir", str(tmp_path)],
+    ):
+        with pytest.raises(SystemExit):
+            cli.main(argv)
+        assert "no eval suite is selected" in capsys.readouterr().err
+
+
 def test_gguf_is_refused(capsys):
     with pytest.raises(SystemExit):
         cli.main(["--models", "org/m", "--format", "gguf", "--preset", "quick"])
@@ -788,7 +799,7 @@ def test_termination_signals_become_system_exit_and_handlers_are_restored():
     before = signal.getsignal(signal.SIGTERM)
     with cli._termination_handlers():
         with pytest.raises(SystemExit) as exc:
-            os.kill(os.getpid(), signal.SIGTERM)
+            signal.raise_signal(signal.SIGTERM)
             import time
             time.sleep(1)
         assert exc.value.code == 128 + signal.SIGTERM
@@ -1284,7 +1295,11 @@ def test_non_tty_progress_logging_interval_step_and_zero_guards(
 
     prog = base._NonTtyProgressLogger("step_eval", 40)
     assert prog.log_step == 2
-    t0 = prog.start_t
+    # Pin to an exact integer so (t0 + 60.0) - t0 cannot round down by 1 ULP
+    # across IEEE-754 exponent boundaries (e.g. live time.monotonic() in [196, 256)).
+    t0 = 100.0
+    prog.start_t = t0
+    prog.last_log_t = t0
     with caplog.at_level(logging.INFO, logger=base.logger.name):
         # Completed=1 before step/interval does not log.
         assert prog.maybe_log(1, now=t0 + 1.0) is False

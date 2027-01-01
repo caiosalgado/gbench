@@ -1,6 +1,6 @@
 {
-  "synced": "2026-10-09",
+  "synced": "2026-12-28",
   "revision": "69d78a4a2c840e82d69af6bc742bda09005f6316",
   "dataset": "AI-MO/aimo-validation-amc @ 69d78a4a2c840e82d69af6bc742bda09005f6316 + AI-MO/aimo-validation-aime @ 13f9e12f613e720c2a2b2f345dd04b998a29494d",
-  "method": "gbench composite (no upstream protocol): gbench prompt, final_number extraction, exact integer match; accuracy_amc/accuracy_aime reported; either dataset failing to load raises; pre-cutoff/contaminated, leaderboard_comparable=False"
+  "method": "gbench composite (no upstream protocol): gbench prompt, final_number extraction (an answer written as a calculation counts with its result), exact match against the integer gold; accuracy_amc/accuracy_aime reported; either dataset failing to load raises; pre-cutoff/contaminated, leaderboard_comparable=False"
 }

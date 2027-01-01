@@ -6,7 +6,7 @@ Tier 1 of the capability evaluation: every built-in suite, custom plugins and JS
 
 ## Tier 1: academic and custom evals (`--evals`)
 
-Runs 113 canonical Python benchmarks under `--evals all` (plus 34 named-only suites: 17 Pillar 8 base-model pretraining suites in `--evals pt`, 4 Pillar 9 audio and speech suites in `--evals audio`, 2 gated Pillar 7 safety suites in `--evals safety`, 10 host/token-prerequisite suites: `agents_last_exam`, `biomysterybench`, `chartography`, `complex_constraints`, `cybergym`, `deepswe`, `officeqa_pro`, `programbench`, `swe_lancer`, and `ui_control_osworld`; and `perception_test`, which downloads 67 GB of videos; 147 built-in suites total), and custom plugins, against local or remote `/v1` endpoints, in 9 pillars:
+Runs 114 canonical Python benchmarks under `--evals all` (plus 34 named-only suites: 17 Pillar 8 base-model pretraining suites in `--evals pt`, 4 Pillar 9 audio and speech suites in `--evals audio`, 2 gated Pillar 7 safety suites in `--evals safety`, 10 host/token-prerequisite suites: `agents_last_exam`, `biomysterybench`, `chartography`, `complex_constraints`, `cybergym`, `deepswe`, `officeqa_pro`, `programbench`, `swe_lancer`, and `ui_control_osworld`; and `perception_test`, which downloads 67 GB of videos; 148 built-in suites total), and custom plugins, against local or remote `/v1` endpoints, in 9 pillars:
 
 | Pillar | Suite ID | Task name | Description | Special options |
 | :--- | :--- | :--- | :--- | :--- |
@@ -65,6 +65,7 @@ Runs 113 canonical Python benchmarks under `--evals all` (plus 34 named-only sui
 | | `loft_scifact` | LOFT SciFact (128k) | In-context retrieval over a 128k passage corpus (LOFT recall@1; renamed from `loft_x_arxiv`) ([Setup Guide](evals/loft_scifact.md)) | Standard |
 | | `longbench_v2_code` | LongBench-v2 Code | LongBench-v2 Code Repository Understanding domain (long-context MCQ, non-CoT and w/ CoT settings; renamed from `culer`) ([Setup Guide](evals/longbench_v2_code.md)) | Standard |
 | | `mrcr` | MRCR | Multi-round co-reference resolution, 8 bins from 4K to 1M tokens (those that fit the served window) ([Setup Guide](evals/mrcr.md)) | Standard |
+| | `mtob` | MTOB | Machine Translation from One Book: 50 sentences each from English into Kalamang and back, with a grammar book, a word list and 375 translated sentences in the prompt (about 128K tokens, or 256K with `GBENCH_MTOB_BOOK=full`), sacreBLEU chrF ([Setup Guide](evals/mtob.md)) | Standard |
 | | `ruler` | RULER (4k-128k) | 13 retrieval, tracking and aggregation tasks at 6 context bands (4k, 8k, 16k, 32k, 64k, 128k) ([Setup Guide](evals/ruler.md)) | Standard |
 | **5. Tool Use & Agentic Workflows** | `acebench` | ACEBench | Function calling and tool use: Normal, Special and Agent (multi-step, and multi-turn with a user simulator answered by the Gemini judge cascade, needs `GEMINI_API_KEY`; without it agent_multi_turn alone is reported infra_required and the other categories run), English (headline) and Chinese settings; headline the leaderboard overall ([Setup Guide](evals/acebench.md)) | `--eval-thinking` |
 | | `api_bank` | API-Bank | Multi-level API calling, tool retrieval and response synthesis; its Translate API runs upstream's pinned googletrans 3.1.0a0 in the local image gbench-api-bank:googletrans-3.1.0a0 (Docker) ([Setup Guide](evals/api_bank.md)) | Standard |
@@ -155,9 +156,9 @@ Runs 113 canonical Python benchmarks under `--evals all` (plus 34 named-only sui
 | | `winogrande` | WinoGrande | Partial-evaluation suffix log-likelihood (`allenai/winogrande`, `winogrande_xl`, 1,267 validation questions, `--eval-n-shot`); included in `--evals pt` (named-only) ([Setup Guide](evals/winogrande.md)) | `--eval-n-shot` |
 | **9. Audio & Speech Understanding** | `fleurs_asr` | FLEURS ASR | Multilingual speech recognition (`google/fleurs`, 10 default languages, WER for space-delimited languages and CER for CJK/Thai/Lao, lower is better); included in `--evals audio` (named-only) ([Setup Guide](evals/fleurs_asr.md)) | `GBENCH_FLEURS_LANGS` |
 | | `librispeech_asr` | LibriSpeech ASR | English speech recognition (`openslr/librispeech_asr`, `test-clean` and `test-other`, corpus WER % after Whisper's English text normalizer, lower is better); included in `--evals audio` (named-only) ([Setup Guide](evals/librispeech_asr.md)) | Standard |
-| | `mmau` | MMAU | Massive Multi-Task Audio Understanding (`lmms-lab/MMAU`, `test_mini`, multiple-choice reasoning over speech, sound, and music); included in `--evals audio` (named-only) ([Setup Guide](evals/mmau.md)) | Standard |
+| | `mmau` | MMAU | Massive Multi-Task Audio Understanding (`gamma-lab-umd/MMAU-test-mini`, multiple-choice reasoning over speech, sound, and music); included in `--evals audio` (named-only) ([Setup Guide](evals/mmau.md)) | Standard |
 | | `spoken_squad` | Spoken-SQuAD | Spoken extractive question answering (`AudioLLMs/spoken_squad_test`, SQuAD Token F1 and Exact Match); included in `--evals audio` (named-only) ([Setup Guide](evals/spoken_squad.md)) | Standard |
-| **Meta targets** | `all` | All built-in suites | Runs the 113 non-named-only built-in suites across the 9 pillars | All built-in suites |
+| **Meta targets** | `all` | All built-in suites | Runs the 114 non-named-only built-in suites across the 9 pillars | All built-in suites |
 | | `audio` | Audio & Speech | Runs Pillar 9 (`9. AUDIO & SPEECH UNDERSTANDING`) audio and speech suites | Audio / Speech |
 | | `safety` | Safety & Alignment | Runs Pillar 7 (`7. SAFETY & ALIGNMENT`) suites excluding heavy binary runners (`cybergym`) | Safety & Alignment |
 | | `pt` | Pretraining & Base-Model | Runs Pillar 8 (`8. PRETRAINING & BASE-MODEL EVALS`) suites plus `mmlu` and `wmdp` | Pretraining / Base |

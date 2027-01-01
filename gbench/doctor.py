@@ -33,7 +33,8 @@ def _project_metadata():
         path = Path(__file__).resolve().parent.parent / "pyproject.toml"
         with path.open("rb") as file:
             return tomllib.load(file).get("project", {})
-    except (OSError, ValueError):
+    except (ImportError, OSError, ValueError):
+        # tomllib is new in Python 3.11, and an older Python is one of the reported problems.
         return {}
 
 
@@ -49,6 +50,31 @@ def _version(distribution):
         return importlib.metadata.version(distribution)
     except importlib.metadata.PackageNotFoundError:
         return None
+
+
+def _unmet_specifier(requirement, version):
+    """Return the version constraint `version` does not meet, or None."""
+    try:
+        from packaging.requirements import InvalidRequirement, Requirement
+        from packaging.version import InvalidVersion
+    except ImportError:
+        # Not a gbench dependency (datasets brings it): presence is all that can be checked.
+        return None
+
+    try:
+        specifier = Requirement(requirement).specifier
+    except InvalidRequirement:
+        return None
+
+    if not specifier:
+        return None
+    try:
+        if specifier.contains(version, prereleases=True):
+            return None
+    except InvalidVersion:
+        # packaging < 26 raises for a version that is not PEP 440; later ones return False.
+        pass
+    return str(specifier)
 
 
 def _core_dependencies():
@@ -86,11 +112,17 @@ def _check_core_dependencies():
             continue
 
         version = _version(name)
-        if version:
-            print(f"[ OK ] {name} {version}")
-        else:
+        if not version:
             print(f"[FAIL] {name} is not installed.")
             ok = False
+            continue
+
+        unmet = _unmet_specifier(requirement, version)
+        if unmet:
+            print(f"[FAIL] {name} {version} does not satisfy {unmet}.")
+            ok = False
+        else:
+            print(f"[ OK ] {name} {version}")
 
     return ok
 

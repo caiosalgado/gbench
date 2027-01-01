@@ -28,7 +28,7 @@ ENV PYTHONUNBUFFERED=1
 # the snapshot's version (--allow-downgrades).
 ARG UBUNTU_SNAPSHOT=20260925T120000Z
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
-    && sed -i -E "s#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
+    && sed -i -E "s#^URIs: http://((archive|security)\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
     && test "$(grep -c "snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/" /etc/apt/sources.list.d/ubuntu.sources)" = 2 \
     && apt-get update && apt-get install -y --no-install-recommends --allow-downgrades \
         ca-certificates git iptables python3 python3-pip python3-venv sudo \

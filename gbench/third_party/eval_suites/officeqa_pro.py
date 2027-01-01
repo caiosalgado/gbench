@@ -104,7 +104,8 @@ OFFICEQA_TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string", "description": "Substring or regex query."},
+                    "query": {"type": "string", "description": "Text to find (a plain substring, not a regex)."},
+                    "pattern": {"type": "string", "description": "Glob pattern of the files to search (default '*')."},
                     "max_results": {"type": "integer", "description": "Maximum hits to return (default 10)."},
                 },
                 "required": ["query"],
@@ -279,11 +280,17 @@ def _make_corpus_tool_executor(root_dir: str):
         str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()
     )
 
+    def matching_files(pattern: Any) -> List[str]:
+        pat = str(pattern or "*")
+        return [f for f in files if fnmatch.fnmatch(f, pat) or fnmatch.fnmatch(os.path.basename(f), pat)]
+
     async def execute_tool(name: str, args: Dict[str, Any], _session: Any = None) -> str:
         if name == "list_files":
-            pat = str(args.get("pattern") or "*")
-            matched = [f for f in files if fnmatch.fnmatch(f, pat) or fnmatch.fnmatch(os.path.basename(f), pat)]
-            return "\n".join(matched[:200]) if matched else "(no matching files)"
+            matched = matching_files(args.get("pattern"))
+            shown = matched[:200]
+            if len(matched) > 200:
+                shown.append(f"({len(matched) - 200} more match; use a narrower `pattern`, such as '*1960*')")
+            return "\n".join(shown) if shown else "(no matching files)"
 
         if name == "search_corpus":
             query = str(args.get("query") or "").strip()
@@ -292,7 +299,10 @@ def _make_corpus_tool_executor(root_dir: str):
             max_hits = max(1, min(50, int(args.get("max_results") or 10)))
             ql = query.lower()
             hits: List[str] = []
-            for rel in files:
+            searched = matching_files(args.get("pattern"))
+            if files and not searched:
+                return "(no matching files)"
+            for rel in searched:
                 p = root / rel
                 try:
                     text = p.read_text(encoding="utf-8", errors="ignore")
@@ -300,10 +310,14 @@ def _make_corpus_tool_executor(root_dir: str):
                     continue
                 idx = text.lower().find(ql)
                 if idx != -1:
+                    if len(hits) >= max_hits:
+                        # Counting the rest would read the whole corpus (383 MB) on every common term.
+                        hits.append(f"(stopped here, more files match; the next is {rel}. Raise "
+                                    "`max_results` (at most 50) or use `pattern` to search other files, "
+                                    "such as '*1960*')")
+                        break
                     snippet = text[max(0, idx - 120):idx + 240].replace("\n", " ")
                     hits.append(f"{rel}: ...{snippet}...")
-                    if len(hits) >= max_hits:
-                        break
             return "\n".join(hits) if hits else "(no matches)"
 
         if name == "read_file":

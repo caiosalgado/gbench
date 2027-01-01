@@ -104,8 +104,8 @@ longer informative"). The validation split's answers are public, so gBench score
     stating your final answer." (once; set `GBENCH_RETRY_DISCARDED_FINAL=0` to disable).
   The result records these settings in `tool_loop_protocol` and how each sample's loop ended
   (`tool_rounds.loop_ends`, per sample `tool_loop_end`).
-- **Scoring.** The text after the last `FINAL ANSWER:` marker is scored with the official
-  leaderboard `question_scorer` (number, comma/semicolon list, or normalized string exact
+- **Scoring.** The text after the last `FINAL ANSWER:` marker, without markdown emphasis around
+  it (`**FINAL ANSWER: 42**` is 42), is scored with the official leaderboard `question_scorer` (number, comma/semicolon list, or normalized string exact
   match). No judge.
 - **Attempts.** One answer per task, as a leaderboard submission holds; the test setting
   ignores `--attempt-count`.
@@ -116,8 +116,8 @@ and writes, under `<results dir>/gaia_submission/` (a new temporary directory wh
 no results directory):
 - `gaia_2023_test_<model>_<think|nothink>_<UTC time>.jsonl`: one JSON line per task, in dataset
   order, with the fields the leaderboard's submission form reads: `task_id`, `model_answer` (the
-  text after the last `FINAL ANSWER:` marker, which the leaderboard grades with the same
-  `question_scorer`; empty when the model gave no marker) and `reasoning_trace` (each
+  text after the last `FINAL ANSWER:` marker, read as above, which the leaderboard grades with the
+  same `question_scorer`; empty when the model gave no marker) and `reasoning_trace` (each
   `web_search` call with its result, the model's reasoning when the server returns it, and its
   final response);
 - `..._result.json`: the run's result with every sample trace (each with its `tool_transcript`).

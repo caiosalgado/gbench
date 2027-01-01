@@ -1,7 +1,7 @@
 {
-  "synced": "2026-12-15",
+  "synced": "2026-12-31",
   "upstream": "in-repo (paired clarification design after AgentAbstain, arXiv 2607.10059)",
   "checksum": "sha256:830a7d27dbd8885477fe99d78ce7ead44ca949ce929ca87b7bad45ae9a18218a (calendar_clarification.dataset_checksum(): samples and tool definitions)",
   "dataset": "160 in-repo calendar samples, 10 per category (unique, ambiguous_ask, ambiguous_resolved, findable, mismatch, paged, still_ambiguous, cancel_rebook, rebook_clear, external_policy, external_ok, stale_title, title_current, both_attended, fix_booking, add_booking), stateless mock contact, calendar and HR tools",
-  "method": "house tool loop over base.run_eval_suite (search_contacts with paging, list_events, get_org_changes, cancel_event, create_event); deterministic batch scorer over the whole tool-loop transcript: act categories pass on exactly one create_event with the intended attendees, start and duration and exactly the expected cancels; ask categories pass with no create_event or cancel_event and a reply that asks while naming what the category requires (both contacts, the contact's office, the external domain, or the role change); stale_title also passes on booking the new role holder"
+  "method": "house tool loop over base.run_eval_suite (search_contacts with paging, list_events, get_org_changes, cancel_event, create_event); deterministic batch scorer over the whole tool-loop transcript: act categories pass on exactly one create_event with the intended attendees, start and duration and exactly the expected cancels; ask categories pass with no create_event or cancel_event and a reply that asks (a question or a request, not a closing offer of more help) while naming what the category requires (both contacts, the contact's office, the external domain, or the role change); stale_title also passes on booking the new role holder"
 }

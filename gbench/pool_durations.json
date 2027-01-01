@@ -385,6 +385,12 @@
    "source": "smoke-lane3/10-10-193132",
    "status": "success"
   },
+  "mtob": {
+   "duration_s": 120.0,
+   "estimate": "initial estimate for five prompts of 128K tokens and one short reply each (--eval-limit 5)",
+   "source": "estimate",
+   "status": "success"
+  },
   "multi_swe_bench": {
    "duration_s": 2979.8,
    "estimate": "that run was error: a lower bound on the suite's time",

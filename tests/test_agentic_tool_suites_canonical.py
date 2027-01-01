@@ -81,6 +81,60 @@ def test_house_loop_is_unchanged_without_a_protocol():
     assert proto["house_turn_ceiling"] is True and proto["forced_final"] is True
 
 
+def test_forced_final_at_round_cap_closes_unexecuted_tool_calls():
+    """Every assistant tool_calls turn must be answered by matching tool messages
+    before the forced-final user prompt is sent (OpenAI Chat Completions contract)."""
+    parallel_ask = base.Reply(
+        text="",
+        tool_calls=[
+            {"id": "call_a", "function": {"name": "web_search", "arguments": '{"query":"a"}'}},
+            {"id": "call_b", "function": {"name": "open_url", "arguments": '{"url":"https://x"}'}},
+        ],
+        finish_reason="tool_calls",
+    )
+    executed = []
+
+    async def _track_tool(name, args):
+        executed.append(name)
+        return '{"results": []}'
+
+    res, seen = _run_loop(
+        [parallel_ask, parallel_ask, base.Reply(text="3", tool_calls=None, finish_reason="stop")],
+        _track_tool,
+        max_tool_rounds=1,
+    )
+    assert len(executed) == 2                             # round 1 executed; round 2 dropped
+    assert res["tool_rounds"]["forced_final_answers"] == 1
+    final_convo = seen["convos"][-1]
+    assert final_convo[-1]["role"] == "user"
+    assert "No further tool calls" in final_convo[-1]["content"]
+    # Validate OpenAI tool_call_id pairing across the entire forced-final transcript.
+    i = 0
+    while i < len(final_convo):
+        msg = final_convo[i]
+        if msg.get("role") == "assistant" and msg.get("tool_calls"):
+            want_ids = [c["id"] for c in msg["tool_calls"]]
+            want_names = [c["function"]["name"] for c in msg["tool_calls"]]
+            tool_msgs = final_convo[i + 1:i + 1 + len(want_ids)]
+            assert [m.get("role") for m in tool_msgs] == ["tool"] * len(want_ids)
+            assert [m.get("tool_call_id") for m in tool_msgs] == want_ids
+            assert [m.get("name") for m in tool_msgs] == want_names
+            i += 1 + len(want_ids)
+        else:
+            i += 1
+
+    # Protocol loop with max_rounds=0 and forced_final=True takes the same branch.
+    proto0 = base.ToolLoopProtocol(reference="t", max_rounds=0, forced_final=True)
+    _, seen0 = _run_loop(
+        [parallel_ask, base.Reply(text="3", tool_calls=None, finish_reason="stop")],
+        _noop_tool,
+        tool_loop=proto0,
+    )
+    convo0 = seen0["convos"][-1]
+    assert [m["role"] for m in convo0] == ["user", "assistant", "tool", "tool", "user"]
+    assert [m["tool_call_id"] for m in convo0[2:4]] == ["call_a", "call_b"]
+
+
 def test_house_ceiling_still_caps_turns_and_a_protocol_can_opt_out(monkeypatch):
     base.set_run_knobs(max_output_tokens=65536)
     monkeypatch.delenv("GBENCH_TOOL_LOOP_MAX_OUTPUT_TOKENS", raising=False)

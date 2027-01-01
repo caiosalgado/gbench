@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from .audio_common import (
@@ -40,7 +41,7 @@ from .audio_common import (
 )
 from .base import OfficialSampling, apply_shard, is_scored, run_eval_suite
 from .limit_plan import base_attempts, eval_limit_plan
-from .sampling import presharded_for_base, stratified_sample
+from .sampling import parse_shard, presharded_for_base, stratified_sample
 
 logger = logging.getLogger(__name__)
 
@@ -161,7 +162,7 @@ def run_spoken_squad(
             metric="token_f1_pct",
         )
 
-    if not samples:
+    if not samples and not parse_shard(os.environ.get("GBENCH_SHARD")):
         return audio_infra_required_result(
             "spoken_squad",
             PILLAR,
@@ -192,6 +193,17 @@ def run_spoken_squad(
         temperature=kwargs.get("temperature"),
     )
     res["eval_limit_plan"] = eval_plan
+    flag_audio_cap(res)
+    return _finish(res)
+
+
+def _finish(res: Dict[str, Any]) -> Dict[str, Any]:
+    """Compute Spoken-SQuAD Token F1 headline, Exact Match, and comparability reasons.
+
+    Shared by single runs and `merge_shards` (via `merge.merge_and_finish`) so N merged
+    shards produce the same result as one unsharded run.
+    """
+    from .base import add_comparability_reason, finalize_shard_fields
 
     f1_scores: List[float] = []
     em_scores: List[float] = []
@@ -215,15 +227,22 @@ def run_spoken_squad(
         "token_f1_pct": mean_f1 if mean_f1 is not None else 0.0,
         "exact_match_pct": mean_em if mean_em is not None else 0.0,
     }
-    from .base import add_comparability_reason, get_run_knob
 
-    res.setdefault("leaderboard_comparable", True)
+    # flag_audio_cap's reason stays: a merge may run where the variable is not set
+    capped = [r for r in str(res.get("leaderboard_comparable_reason")).split("; ")
+              if r.startswith("audio clips capped at ")]
+    res["leaderboard_comparable"] = not capped
+    res["leaderboard_comparable_reason"] = "; ".join(capped) or None
+    limit = (res.get("eval_limit_plan") or {}).get("limit")
     if limit:
         add_comparability_reason(res, f"subset run (--eval-limit {limit})")
-    shard = kwargs.get("shard") or get_run_knob("shard")
-    if shard:
-        add_comparability_reason(res, f"sharded run (--shard {shard})")
-    flag_audio_cap(res)
     if res.get("status") != "success":
         add_comparability_reason(res, f"status={res.get('status')}")
-    return res
+    return finalize_shard_fields(res)
+
+
+def merge_shards(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """gbench --merge: recompute mean Token F1 and Exact Match over the union of shard traces."""
+    from ...merge import merge_and_finish
+
+    return merge_and_finish("spoken_squad", results, _finish)

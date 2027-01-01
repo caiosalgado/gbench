@@ -186,8 +186,10 @@ def parse_address_pools(raw: Optional[str]) -> Optional[Tuple[List[Tuple[str, in
 def network_capacity(pools: Sequence[Tuple[str, int]], used_subnets: Iterable[str]
                      ) -> Dict[str, int]:
     """{"capacity", "in_use", "free"}: the networks the pools can be carved into (the sum of
-    2^(size - prefix) per pool) and how many of them existing networks already hold (the IPv4
-    subnets inside a pool)."""
+    2^(size - prefix) per pool) and how many of them existing networks already hold. Docker does
+    not hand out a network that overlaps an existing one, so an IPv4 subnet holds every pool
+    network it overlaps: a /16 inside a pool carved into /24s holds 256 of them, and two /28s in
+    one /24 hold that one."""
     nets = []
     capacity = 0
     for base, size in pools:
@@ -197,16 +199,26 @@ def network_capacity(pools: Sequence[Tuple[str, int]], used_subnets: Iterable[st
             continue
         if net.version != 4 or size < net.prefixlen:
             continue
-        nets.append(net)
+        nets.append((net, size))
         capacity += 2 ** (size - net.prefixlen)
-    in_use = 0
+    used = []
     for s in used_subnets:
         try:
             sub = ipaddress.ip_network(str(s).strip(), strict=False)
         except ValueError:
             continue
-        if sub.version == 4 and any(sub.subnet_of(n) for n in nets):
-            in_use += 1
+        if sub.version == 4:
+            used.append(sub)
+    in_use = 0
+    for net, size in nets:
+        held = []
+        for sub in used:
+            if sub.supernet_of(net):
+                held.append(net)
+            elif sub.subnet_of(net):
+                held.append(sub if sub.prefixlen <= size else sub.supernet(new_prefix=size))
+        # collapse_addresses merges the overlaps, so no pool network is counted twice
+        in_use += sum(2 ** (size - n.prefixlen) for n in ipaddress.collapse_addresses(held))
     return {"capacity": capacity, "in_use": in_use, "free": max(0, capacity - in_use)}
 
 

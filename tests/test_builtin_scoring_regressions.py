@@ -723,6 +723,62 @@ def test_math_scorers_prefer_the_boxed_answer_over_a_trailing_number():
     assert _eval_amc_aime(working, "42") is True
 
 
+def test_amc_aime_reads_the_result_of_an_answer_written_as_a_calculation():
+    # The first number of the anchored answer was read, so a right answer that shows its last
+    # step was scored wrong and one that got the sum wrong could pass on its first number.
+    from gbench.runners.eval_suites.amc_aime import _eval_amc_aime
+    right = [
+        ("The final answer is $120 + 84 = 204$.", "204"),
+        ("The final answer is 2^{10} = 1024", "1024"),
+        (r"The final answer is $17 \times 12 = \mathbf{204}$", "204"),
+        (r"\boxed{\frac{408}{2} = 204}", "204"),
+        ("The final answer is m + n = 25 + 9 = 34", "34"),
+        ("The final answer is 1,000 + 24 = 1,024", "1024"),
+        ("The final answer is 3 - 10 = -7", "-7"),
+        (r"The final answer is 10 \cdot 20 + 4 = 200 + 4 = 204", "204"),
+        # The result may come first, or in the middle.
+        ("The final answer is 204 = 120 + 84", "204"),
+        ("The final answer is 120 + 84 = 204 = 200 + 4", "204"),
+        # An "=" that does not belong to the answer changes nothing.
+        ("The final answer is 204, since x = 3", "204"),
+        ("The final answer is 204. Check: 2 = 2", "204"),
+        ("The final answer is 204 (mod 1000)", "204"),
+        ("The final answer is 96. 2^5 = 32 and 3 * 32 = 96", "96"),
+        ("The final answer is 5 (2 + 2 = 4, plus 1)", "5"),
+        ("The final answer is 5, 2 + 2 = 4", "5"),
+        ("The final answer is 5 $2 + 2 = 4$", "5"),
+        ("The final answer is **5** $2 + 2 = 4$", "5"),
+        ("The final answer is 5(2 + 2 = 4)", "5"),
+        ("The final answer is 5 where 3 = 3", "5"),
+        (r"The final answer is 5 \quad 2 + 2 = 4", "5"),
+        ("The final answer is 1,024", "1024"),
+        ("The final answer is $1{,}024$", "1024"),
+        (r"\boxed{1,\!024}", "1024"),
+    ]
+    for reply, gold in right:
+        assert _eval_amc_aime(reply, gold) is True, reply
+    for gold in ("120", "204"):
+        assert _eval_amc_aime("The final answer is 120 + 84 = 205", gold) is False
+
+
+def test_amc_aime_does_not_cut_a_decimal_down_to_the_gold():
+    from gbench.runners.eval_suites.amc_aime import _eval_amc_aime
+    assert _eval_amc_aime("The final answer is 37.5", "37") is False
+    assert _eval_amc_aime("The final answer is 75 / 2 = 37.5", "37") is False
+    assert _eval_amc_aime("The final answer is 37.0", "37") is True
+    assert _eval_amc_aime("Final Answer: 054", "54") is True
+
+
+def test_amc_aime_reads_a_long_calculation_in_linear_time():
+    import time
+
+    from gbench.runners.eval_suites.amc_aime import _eval_amc_aime
+    t0 = time.monotonic()
+    for tail in ("1 + " * 50000, "1 = " * 50000, "1 = " + "{ " * 50000):
+        _eval_amc_aime("The final answer is " + tail, "7")
+    assert time.monotonic() - t0 < 5
+
+
 def test_putnam_rejects_substring_of_the_reference_sentence():
     from gbench.runners.eval_suites.putnam import _eval_putnam as P
     gold = r"The minimum is $12 - 8\sqrt{2}$."
@@ -1041,6 +1097,28 @@ def test_gaia_final_answer_regex_handles_spacing():
     # the model's LAST word on it wins
     assert E("FINAL ANSWER: 41\nOn reflection:\nFINAL ANSWER: 42") == "42"
     assert E("no marker here") == ""
+    # a later mention without the template's colon is not an answer
+    assert E("FINAL ANSWER: 42\n\nThis is my final answer.") == "42"
+    assert E("### FINAL ANSWER\n42") == "42"
+
+
+@pytest.mark.parametrize("reply, gold", [
+    ("**FINAL ANSWER: 42**", "42"),
+    ("**FINAL ANSWER:** 42", "42"),
+    ("**FINAL ANSWER**: 42", "42"),
+    ("**FINAL ANSWER:**\n42", "42"),
+    ("FINAL ANSWER: **42**", "42"),
+    ("FINAL ANSWER: `42`", "42"),
+    ("**FINAL ANSWER: 17.5**", "17.5"),
+    ("**FINAL ANSWER: 3, 4, 5**", "3, 4, 5"),
+    ("**FINAL ANSWER:** apples, pears", "apples, pears"),
+    ("*FINAL ANSWER: Paris*", "Paris"),
+])
+def test_gaia_scores_a_final_answer_in_markdown(reply, gold):
+    from gbench.runners.eval_suites.gaia import _eval_gaia, _extract_final_answer
+    assert _extract_final_answer(reply) == gold      # also what a test-split submission holds
+    assert _eval_gaia(reply, gold) is True
+    assert _eval_gaia(reply, "7") is False
 
 
 

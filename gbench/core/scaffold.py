@@ -1065,9 +1065,8 @@ def build_subject(model: ModelLike, serving_format: Union[ModelFormat, str]) -> 
 def build_serving_environment(config: ConfigLike, context: str = "perf") -> ServingEnvironment:
     """Describe where the model was served from, and on what.
 
-    The vLLM flags are read only when ``remote_endpoint`` is unset, which
-    is precisely when gbench starts the server itself and those flags
-    reach a process we own. Against somebody else's endpoint they are
+    The vLLM flags are read only when gbench starts the server itself and
+    those flags reach a process we own. Against somebody else's endpoint they are
     left ``None``, because ``cli.py`` skips the GPU check on that path and
     the configured values never take effect. See
     :class:`ServingEnvironment` for why pinning an unused value is worse
@@ -1078,6 +1077,8 @@ def build_serving_environment(config: ConfigLike, context: str = "perf") -> Serv
     and eval pillars share. The two serve different windows and receive
     different operator arguments, and each block records its own.
     """
+    if getattr(config, "rescore_only", False):
+        return ServingEnvironment(gbench_started_server=False, endpoint=None)
     endpoint = getattr(config, "remote_endpoint", None)
 
     if endpoint is not None:

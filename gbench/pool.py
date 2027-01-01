@@ -85,7 +85,8 @@ logger = logging.getLogger("gbench.pool")
 
 SWE_FAMILY = frozenset({"swe_bench_live", "swe_bench_pro", "swe_bench_multilingual",
                         "multi_swe_bench", "copilot_bench_swe"})
-LONG_CONTEXT_SUITES = frozenset({"mrcr", "beam_128k", "aa_lcr", "ruler", "longbench_v2_code"})
+LONG_CONTEXT_SUITES = frozenset({"mrcr", "mtob", "beam_128k", "aa_lcr", "ruler",
+                                 "longbench_v2_code"})
 
 #: (family, members, how many of them may run at once). A suite is in at most one family.
 FAMILIES: Tuple[Tuple[str, FrozenSet[str], int], ...] = (
@@ -830,6 +831,11 @@ def run_pool(plan: Plan, base_argv: Any, root: Path, opts: PoolOptions, *,
     deadline_hit = False
     last_scan = clock()
     gate_note = False
+    # Each admitted suite needs at least one slot. Shares settle after each
+    # rebalance, and children poll their control files, so requests already
+    # in flight can outlive a share reduction.
+    budget = opts.pool_concurrency or 0
+    admission_limit = min(opts.parallel, budget) if budget > 0 else opts.parallel
     sig = _Signals(lambda: list(running))
     ctx = sig if install_signals else _NullCtx()
     with ctx:
@@ -884,7 +890,7 @@ def run_pool(plan: Plan, base_argv: Any, root: Path, opts: PoolOptions, *,
                     c.kill_sent = True
                     _signal_group(c, getattr(signal, "SIGKILL", signal.SIGTERM))
             stopping = (sig.stop is not None if install_signals else False) or deadline_hit
-            while not stopping and pending and len(running) < opts.parallel:
+            while not stopping and pending and len(running) < admission_limit:
                 s = next_suite(pending, [c.suite for c in running], plan)
                 if s is None:
                     break
@@ -907,8 +913,8 @@ def run_pool(plan: Plan, base_argv: Any, root: Path, opts: PoolOptions, *,
                     other.max_alongside = max(other.max_alongside, len(running) - 1)
                 if on_start is not None:
                     on_start(c)
-            if membership_changed and running and opts.pool_concurrency:
-                _rebalance_concurrency(running, opts.pool_concurrency)
+            if membership_changed and running and budget > 0:
+                _rebalance_concurrency(running, budget)
             if stopping and pending:
                 cause = ("the deadline" if deadline_hit and not (install_signals and sig.stop)
                          else f"signal {sig.stop}")
@@ -1000,7 +1006,7 @@ def _start(suite: str, plan: Plan, base_argv: Sequence[str], root: Path, running
         record["search_max_rps"] = plan.search_rps[suite]
     conc_file: Optional[Path] = None
     initial_share: Optional[int] = None
-    if opts is not None and opts.pool_concurrency:
+    if opts is not None and opts.pool_concurrency is not None and opts.pool_concurrency > 0:
         budget = opts.pool_concurrency
         # Keep the control file outside <suite>/ so rebalancing never resets the stall alarm's
         # mtime under the child's directory.
@@ -1267,14 +1273,16 @@ def run_pool_cli(args: Any, argv: Sequence[str], parser: Any, suites: Sequence[s
     if (explicit_pc is not None or explicit_env_pc) and budget is not None:
         if not env_inflight_raw:
             opts.max_inflight = max(opts.max_inflight, budget)
-    gate = AdmissionGate(metrics_url(normalize_endpoint(args.remote_endpoint)),
-                         opts.max_inflight)
+    endpoint = normalize_endpoint(args.remote_endpoint)
+    gate = AdmissionGate(metrics_url(endpoint) if endpoint else None, opts.max_inflight)
     child_env = None
     if getattr(args, "skip_existing", False) or getattr(args, "resume_samples", False):
         # each child's --results-dir is a new pool-*/<suite>/ directory: --skip-existing and
         # --resume-samples also search the run's own --results-dir, as a serial run does
         # (earlier pools included)
         reuse_root = str(Path(args.results_dir).absolute())
+        if getattr(args, "rescore_only", False):
+            reuse_root = (os.environ.get("GBENCH_REUSE_ROOT") or "").strip() or reuse_root
         child_env = lambda _s, _o: {"GBENCH_REUSE_ROOT": reuse_root}       # noqa: E731
     child_extra = None
     if budget is not None and eval_conc is None:

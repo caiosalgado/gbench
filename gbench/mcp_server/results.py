@@ -92,6 +92,10 @@ def _side_by_side(
     return list(rows.values())
 
 
+def _as_dict(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def _conditions(meta: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The run's planned conditions: who was measured under which scaffold.
 
@@ -106,8 +110,10 @@ def _conditions(meta: Dict[str, Any]) -> List[Dict[str, Any]]:
             "pillar": cond.get("pillar"),
             "model": cond.get("model"),
             "format": cond.get("format"),
-            "scaffold_id": (cond.get("scaffold") or {}).get("scaffold_id"),
-            "subject_id": (cond.get("subject") or {}).get("subject_id"),
+            "scaffold_id": cond.get("scaffold_id")
+            or _as_dict(cond.get("scaffold")).get("scaffold_id"),
+            "subject_id": cond.get("subject_id")
+            or _as_dict(cond.get("subject")).get("subject_id"),
         }
         for cond in conditions
         if isinstance(cond, dict)
@@ -204,10 +210,8 @@ class Results:
     ) -> Dict[str, Any]:
         """One run's results, failures included, in the common shape."""
         entry = self._entry(run_id)
-        meta = entry.get("metadata") or {}
-        if not isinstance(meta, dict):
-            meta = {}
-        gbench = meta.get("gbench") or {}
+        meta = _as_dict(entry.get("metadata"))
+        gbench = _as_dict(meta.get("gbench"))
         return {
             **_run_header(entry),
             "gbench_dirty": gbench.get("dirty"),
