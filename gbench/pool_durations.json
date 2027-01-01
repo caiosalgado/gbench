@@ -167,6 +167,12 @@
    "source": "smoke-evalcloud/10-09-175120",
    "status": "success"
   },
+  "covost2": {
+   "duration_s": 15.0,
+   "estimate": "initial estimate for five short clips and one short reply each (--eval-limit 5)",
+   "source": "estimate",
+   "status": "success"
+  },
   "cruxeval": {
    "duration_s": 226.6,
    "source": "smoke-lane2/10-10-193132",
@@ -324,6 +330,12 @@
    "duration_s": 155.7,
    "estimate": "no clean --eval-limit 5 run; 93 s for 3 samples in an earlier run, scaled to 5",
    "source": "ws10_rerun_f3/09-12-004415",
+   "status": "success"
+  },
+  "loft_retrieval": {
+   "duration_s": 180.0,
+   "estimate": "initial estimate for five prompts of 128K tokens and one short reply each (--eval-limit 5)",
+   "source": "estimate",
    "status": "success"
   },
   "loft_scifact": {
@@ -603,6 +615,12 @@
    "estimate": "that run was failed: a lower bound on the suite's time",
    "source": "smoke-evalcloud/10-09-175120",
    "status": "failed"
+  },
+  "webarena_verified": {
+   "duration_s": 1800.0,
+   "estimate": "initial estimate for the start of the sites and five episodes of up to 30 steps (--eval-limit 5)",
+   "source": "estimate",
+   "status": "success"
   },
   "wildbench": {
    "duration_s": 30.8,

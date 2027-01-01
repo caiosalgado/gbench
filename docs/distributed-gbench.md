@@ -214,21 +214,23 @@ gBench commit; otherwise it writes its own `<timestamp>` directory too (`results
   `agents_last_exam`, `aider_polyglot`, `amc_aime`, `arc_agi`, `arc_agi_2`, `bbeh`, `bbq`,
   `beam_128k`, `bfcl_v4_agentic`, `browsecomp`, `bundled_detection`, `calendar_clarification`,
   `causalbench`, `chartography`,
-  `coco_caption`, `codeforces`, `complex_constraints`, `complexfuncbench`, `cruxeval`, `cybergym`,
-  `deepswe`, `docvqa`, `facts_grounding`, `fleurs_asr`, `fortress`, `gaia2`, `gdpval`, `gpqa`,
-  `gpqa_diamond`, `graphwalks`, `healthbench`, `i18n_translate`, `infographicvqa`, `injecagent`,
-  `lab_bench`, `lcb`, `librispeech_asr`, `livebench`, `mathvision`, `mmau`, `mmlu`, `mmlu_redux`,
+  `coco_caption`, `codeforces`, `complex_constraints`, `complexfuncbench`, `covost2`, `cruxeval`,
+  `cybergym`, `deepswe`, `docvqa`, `facts_grounding`, `fleurs_asr`, `fortress`, `gaia2`, `gdpval`,
+  `gpqa`, `gpqa_diamond`, `graphwalks`, `healthbench`, `i18n_translate`, `infographicvqa`,
+  `injecagent`, `lab_bench`, `lcb`, `librispeech_asr`, `livebench`, `loft_retrieval`, `mathvision`,
+  `mmau`, `mmlu`, `mmlu_redux`,
   `mmmu_pro`, `mobilegym`, `mobilegym_pp`, `mrcr`, `mtob`, `multipl_e`, `nexusraven_api_eval`,
   `omnidocbench`, `perception_test`, `programbench`, `ruler`, `scicode`, `seal_tools`, `simpleqa`,
   `simpleqa_verified`, `skillsbench`, `spoken_squad`, `strongreject`, `swe_atlas_qna`,
   `sycophancy_eval`, `tau2`, `tau3`, `terminal_bench`, `terminal_bench_4`,
   `terminal_bench_science`, `textvqa`, `toolbench`, `ui_control_osworld`, `vlsbench`,
-  `wildclawbench`, and the `pt` suites `bbh`, `long_context_ppl`, `paloma`, `truthfulqa_mc` and
-  `wikitext`, whose bits per byte, perplexities, macro means and MC2 are recomputed from the merged
-  traces, never averaged over shards: a suite that makes its score in a last step of its run (an
-  F1, a mean ANLS, the better of two prompts) repeats that step over the merged traces
-  (`merge.merge_and_finish`) and refuses a shard whose own score the step does not give (another
-  gBench version wrote it), `lcb` recomputes every LiveCodeBench field from the stored verdicts,
+  `webarena_verified`, `wildclawbench`, and the `pt` suites `bbh`, `long_context_ppl`, `paloma`,
+  `truthfulqa_mc` and `wikitext`, whose bits per byte, perplexities, macro means and MC2 are
+  recomputed from the merged traces, never averaged over shards: a suite that makes its score in a
+  last step of its run (an F1, a mean ANLS, the better of two prompts) repeats that step over the
+  merged traces (`merge.merge_and_finish`) and refuses a shard whose own score the step does not
+  give (another gBench version wrote it), `lcb` recomputes every LiveCodeBench field from the stored
+  verdicts,
   `codeforces` its coverage and `amc_aime` its components; `livebench` refuses a question found
   in two shards, as the generic merge does; `gaia2` and `ui_control_osworld` keep each shard's
   draw as `selection_by_shard`),

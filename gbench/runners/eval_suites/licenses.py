@@ -116,6 +116,9 @@ SUITE_LICENSES: Dict[str, SuiteLicenseInfo] = {
     "beam_128k": _lic("cc-by-sa-4.0", "share-alike"),
     "facts_grounding": _lic("cc-by-4.0", "permissive"),
     "graphwalks": _lic("mit", "permissive"),
+    # LOFT's data is CC BY 4.0, but TopiOCQA itself is CC BY-NC-SA 4.0 and MS MARCO is for
+    # non-commercial research only.
+    "loft_retrieval": _lic("cc-by-nc-sa-4.0", "non-commercial"),
     "loft_scifact": _lic("cc-by-4.0", "permissive"),
     "longbench_v2_code": _lic("apache-2.0", "permissive"),
     "mrcr": _lic("mit", "permissive"),
@@ -154,6 +157,7 @@ SUITE_LICENSES: Dict[str, SuiteLicenseInfo] = {
     "terminal_bench_science": _lic("upstream-harness", "undeclared"),
     "toolbench": _lic("apache-2.0", "permissive"),
     "ui_control_osworld": _lic("upstream-harness", "undeclared"),
+    "webarena_verified": _lic("apache-2.0", "permissive"),
     "wildclawbench": _lic("upstream-harness", "undeclared"),
     # 6. MULTIMODAL VISION & GROUNDING
     "babyvision": _lic("mit", "permissive"),
@@ -214,6 +218,7 @@ SUITE_LICENSES: Dict[str, SuiteLicenseInfo] = {
     "wikitext": _lic("cc-by-sa-3.0", "share-alike"),
     "winogrande": _lic("undeclared", "undeclared"),
     # 9. AUDIO & SPEECH UNDERSTANDING
+    "covost2": _lic("cc0-1.0", "permissive"),
     "fleurs_asr": _lic("cc-by-4.0", "permissive"),
     "librispeech_asr": _lic("cc-by-4.0", "permissive"),
     "mmau": _lic("cc-by-nc-4.0", "non-commercial"),

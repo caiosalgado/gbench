@@ -285,26 +285,6 @@ def _add_reply(messages: List[Dict[str, Any]], text: str) -> str:
     return answer
 
 
-def _harness_error(reply: base.Reply) -> Optional[Tuple[str, Dict[str, str]]]:
-    """The status and the harness error of a later request that brought no
-    reply, as base has them for the first one, or None."""
-    if reply.text is None:
-        error = str(reply.error or "no reply")
-        if error.startswith(base.OVER_CONTEXT_ERROR):
-            status = "OVER_CONTEXT"
-        elif base.classify_reply(reply) == "request_timeout":
-            status = "TIMEOUT"
-        else:
-            status = "FAILED"
-        return status, base.endpoint_harness_error(status, error) or {}
-    if reply.parser_event == base.SERVER_PARSER_TEXT_LOST:
-        detail = base.SERVER_PARSER_TEXT_LOST_DETAIL.format(
-            n=int(reply.completion_tokens or 0))
-        return "SERVER_PARSER_TEXT_LOST", {
-            "kind": base.SERVER_PARSER_TEXT_LOST, "detail": detail[:300]}
-    return None
-
-
 async def _finish_dialogue(
     trace: Dict[str, Any], ask: Callable[..., Awaitable[base.Reply]],
 ) -> Optional[Tuple[str, str]]:
@@ -337,7 +317,7 @@ async def _finish_dialogue(
                 "event": reply.parser_event,
                 "recovered_from": reply.parser_recovered_from,
             })
-        failure = _harness_error(reply)
+        failure = base.reply_harness_error(reply)
         if failure:
             trace["status"], trace["harness_error"] = failure
             trace["scoring_excluded"] = True

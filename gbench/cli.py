@@ -352,6 +352,15 @@ def _questions_cell(result: dict, total_q):
     return f"{split[0]}x{split[1]}" if split else total_q
 
 
+def _category_rows(cat_acc: dict):
+    """Yield category stats for both the console and CSV, including score-only entries."""
+    for cat, stats in sorted(cat_acc.items()):
+        if not isinstance(stats, dict):
+            # A scalar score supplies neither a numerator nor a denominator.
+            stats = {"accuracy": stats, "correct": "-", "total": "-"}
+        yield cat, stats
+
+
 def _category_cells(cstats: dict, result: Optional[dict] = None):
     """(Correct, accuracy) of one category_accuracy cell as the summary prints them: the count
     only when the cell's accuracy is correct/total (_reconciles) and higher is better, else '-'."""
@@ -704,15 +713,13 @@ def _save_eval_summary_csv(
                 **ci_cols,
             })
             # Individual subcategory rows
-            for cat, cstats in sorted(cat_acc.items()):
+            for cat, cstats in _category_rows(cat_acc):
                 if cat == "OVERALL" and len(cat_acc) == 1:
                     continue
-                if isinstance(cstats, dict):
-                    ctot = cstats.get("total", 0)
-                    ccorr, _cacc = _category_cells(cstats, r)   # _cacc can be None (undefined metric)
-                else:
-                    ctot, ccorr, _cacc = total_q, correct, cstats
-                cacc = f"{float(_cacc):.2f}" if isinstance(_cacc, (int, float)) else "-"
+                ctot = cstats.get("total", 0)
+                ccorr, _cacc = _category_cells(cstats, r)
+                cacc = (f"{float(_cacc):.2f}" if isinstance(_cacc, numbers.Real)
+                        and not isinstance(_cacc, bool) else "-")
                 rows.append({
                     "Pillar": pillar,
                     "Model": model,
@@ -727,16 +734,8 @@ def _save_eval_summary_csv(
                     "Accuracy (%)": cacc,
                     "Metric": _metric_polarity_label(r, cstats),
                     "Headline Metrics": "",
-                    "Status": (
-                        cstats.get("status") or status
-                        if isinstance(cstats, dict)
-                        else status
-                    ),
-                    "Reason": (
-                        " ".join(str(cstats.get("error") or "").split())
-                        if isinstance(cstats, dict)
-                        else ""
-                    ),
+                    "Status": cstats.get("status") or status,
+                    "Reason": " ".join(str(cstats.get("error") or "").split()),
                     "Duration (s)": "",
                     **no_ci,
                 })
@@ -4953,7 +4952,7 @@ def print_results_summary(results: list[dict], config: BenchmarkConfig):
                                 f"{len(cat_acc)} settings)"
                             )
                     if 1 < len(cat_acc) <= 25:
-                        for cat, cstats in sorted(cat_acc.items()):
+                        for cat, cstats in _category_rows(cat_acc):
                             cat_label = f"  - {cat}"[:label_width]
                             ctot = cstats.get("total", 0)
                             ccorr, cacc = _category_cells(cstats, r)
@@ -5073,7 +5072,7 @@ def print_results_summary(results: list[dict], config: BenchmarkConfig):
 
                     cat_acc = r.get("category_accuracy", {})
                     if 1 < len(cat_acc) <= 25:
-                        for cat, cstats in sorted(cat_acc.items()):
+                        for cat, cstats in _category_rows(cat_acc):
                             cat_label = f"  - {cat}"[:label_width]
                             ctot = cstats.get("total", 0)
                             ccorr, cacc = _category_cells(cstats, r)

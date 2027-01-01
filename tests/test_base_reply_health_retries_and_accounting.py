@@ -23,17 +23,22 @@
 * An endpoint that refuses `return_token_ids` gets requests without it for the rest of the run.
 * A context-length 400 in vLLM's exact-count and character-count wordings is retried with a
   lower max_tokens, and the reply records the budget it answered (Reply.max_tokens_sent).
+* A transient HTTP error is tried again after a bounded wait (`Retry-After` or a growing
+  backoff); a permanent one is sent once.
 * pass^k counts only the samples with every attempt scored.
 * redact_tree records a file under the stat taken before the scan that found it clean.
 * gbench_cache_dir is absolute; TAU2_TEMPERATURE and the GBENCH_CULER_* spellings move the
   run-shaping snapshot as their canonical names do; an empty presharded shard names its full set.
 
-Nothing here touches the network, docker or Gemini.
+Nothing here touches the network (one test serves itself on localhost), docker or Gemini.
 """
 
 import asyncio
+import http.server
 import json
 import os
+import threading
+import time
 from unittest import mock
 
 import pytest
@@ -148,8 +153,8 @@ def test_a_follow_up_request_with_no_reply_is_base_accounted():
 # the request path: return_token_ids refusal and context-length retries
 # --------------------------------------------------------------------------- #
 class _Resp:
-    def __init__(self, status, body):
-        self.status, self._body = status, body
+    def __init__(self, status, body, headers=None):
+        self.status, self._body, self.headers = status, body, headers or {}
 
     async def json(self):
         return self._body
@@ -165,7 +170,7 @@ class _Resp:
 
 
 class _Session:
-    """Answers each post with the next scripted (status, body)."""
+    """Answers each post with the next scripted (status, body[, headers])."""
 
     def __init__(self, script):
         self.script = list(script)
@@ -380,3 +385,119 @@ def test_thinking_toggle_refused_falls_back_gracefully():
     finally:
         base._THINKING_TOGGLE_REFUSED.clear()
         base._TOKEN_IDS_REFUSED.clear()
+
+
+# --------------------------------------------------------------------------- #
+# the request path: transient HTTP errors
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def waits(monkeypatch):
+    """The waits between attempts, recorded instead of slept, with the jitter fixed at 0.5 s."""
+    slept = []
+
+    async def sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr(base.asyncio, "sleep", sleep)
+    monkeypatch.setattr(base.random, "random", lambda: 0.5)
+    return slept
+
+
+@pytest.mark.parametrize("status", [408, 425, 429, 500, 502, 503, 504])
+def test_a_transient_http_error_is_tried_again_after_a_growing_wait(waits, status):
+    session = _Session([(status, "busy"), (status, "busy"), (200, _ok_body())])
+    assert _send(session).text == "done"
+    assert waits == [1.5, 2.5]
+
+
+@pytest.mark.parametrize("retry_after, wait", [
+    ("1", 1.5), ("7", 7.5), (" 7 ", 7.5),
+    ("0", 1.5),                                     # never shorter than the backoff
+    ("3600", 30.5), ("9" * 400, 30.5),              # capped
+    ("soon", 1.5), ("-5", 1.5), ("", 1.5),          # not valid: the backoff
+    ("Wed, 21 Oct 2015 07:28:10 GMT", 10.5),
+    ("Wed Oct 21 07:28:10 2015", 10.5),             # the obsolete form, also UTC
+    ("Wed, 21 Oct 2015 07:27:00 GMT", 1.5),         # already past
+])
+def test_retry_after_is_honoured_and_capped(waits, monkeypatch, retry_after, wait):
+    monkeypatch.setattr(base.time, "time", lambda: 1445412480.0)    # 21 Oct 2015 07:28:00 UTC
+    session = _Session([(429, "slow down", {"Retry-After": retry_after}), (200, _ok_body())])
+    assert _send(session).text == "done"
+    assert waits == [pytest.approx(wait)]
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 422])
+def test_a_permanent_http_error_is_sent_once(waits, status):
+    session = _Session([(status, "no")])
+    reply = _send(session)
+    assert reply.text is None and reply.error == f"HTTP {status}: no"
+    assert len(session.sent) == 1 and waits == []
+
+
+def test_a_server_that_never_recovers_ends_after_three_attempts(waits):
+    session = _Session([(503, "down", {"Retry-After": "86400"})] * 3)
+    reply = _send(session)
+    assert reply.text is None and reply.error == "HTTP 503: down"
+    assert len(session.sent) == 3
+    assert waits == [30.5, 30.5]                    # none after the last attempt
+
+
+def test_a_waiting_request_keeps_its_slot_and_can_be_cancelled():
+    async def go():
+        slot = asyncio.Semaphore(1)
+        session = _Session([(503, "busy", {"Retry-After": "20"})])
+        task = asyncio.create_task(base._send_single_request(
+            session=session, api_url="http://stub/v1/chat/completions", model_name="m",
+            messages=[{"role": "user", "content": "q"}], extra_payload={}, semaphore=slot,
+            pbar=None))
+        while not session.sent:
+            await asyncio.sleep(0)
+        await asyncio.sleep(0.05)
+        assert slot.locked() and not task.done()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert not slot.locked() and len(session.sent) == 1
+    asyncio.run(go())
+
+
+def test_a_one_second_outage_loses_no_sample():
+    """Against a real local server that refuses everything for one second, mid-run."""
+    lock, answered, outage = threading.Lock(), [], []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            now = time.monotonic()
+            with lock:
+                if len(answered) >= 16 and not outage:
+                    outage.append(now + 1.0)
+                busy = bool(outage) and now < outage[0]
+                if not busy:
+                    answered.append(now)
+            body = json.dumps({"error": "busy"} if busy else _ok_body("A")).encode()
+            self.send_response(429 if busy else 200)
+            if busy:
+                self.send_header("Retry-After", "1")
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        res = base.run_eval_suite(eval_name="unit_base_outage", model_name="m",
+                                  base_url=f"http://127.0.0.1:{server.server_port}/v1",
+                                  concurrency=8, samples=_samples(64), max_output_tokens=64,
+                                  eval_fn=lambda text, gold: text == gold)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert outage and res["failed_requests"] == 0
+    assert res["status"] == "success" and res["accuracy"] == 100.0

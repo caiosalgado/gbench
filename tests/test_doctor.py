@@ -142,15 +142,12 @@ def test_doctor_rejects_unknown_suite(capsys):
     assert "Unknown" in output
 
 
-def test_doctor_rejects_planned_suite(capsys):
-    from gbench.runners.eval_suites import ROADMAP_SUITES, SUITES
+def test_doctor_rejects_planned_suite(monkeypatch, capsys):
+    from gbench.runners.eval_suites import ROADMAP_SUITES
 
-    planned_suites = [
-        name for name in ROADMAP_SUITES if name not in SUITES
-    ]
-    assert planned_suites, "Expected at least one planned evaluation suite"
+    monkeypatch.setitem(ROADMAP_SUITES, "planned_suite", "#1")
 
-    assert doctor._resolve_suites([planned_suites[0]]) is False
+    assert doctor._resolve_suites(["planned_suite"]) is False
 
     output = capsys.readouterr().out
     assert "[FAIL]" in output

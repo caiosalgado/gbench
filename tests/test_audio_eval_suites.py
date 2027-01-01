@@ -165,7 +165,8 @@ def test_mmau_response_scoring():
 
 def test_audio_meta_target_named_only_and_license_guards():
     audio_suites = builtin_audio_suites()
-    assert set(audio_suites) == {"librispeech_asr", "fleurs_asr", "mmau", "spoken_squad"}
+    assert set(audio_suites) == {
+        "covost2", "librispeech_asr", "fleurs_asr", "mmau", "spoken_squad"}
     for s in audio_suites:
         assert s in SUITES
         assert s in NAMED_ONLY_SUITES
@@ -178,7 +179,7 @@ def test_audio_meta_target_named_only_and_license_guards():
         exclude_undeclared=True,
     )
     filtered = resolve_eval_names(cfg, discover=False)
-    assert set(filtered) == {"librispeech_asr", "fleurs_asr", "mmau"}
+    assert set(filtered) == {"covost2", "librispeech_asr", "fleurs_asr", "mmau"}
 
 
 def _start_stub_audio_server(reject_audio: bool, reply_fn):

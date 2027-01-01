@@ -10,6 +10,7 @@ passages; given a scientific claim, find the passage that can verify it) at the 
 length on the **test** split (100 queries), i.e. LOFT's
 `retrieval_scifact_128k_test:few_shot_with_cot`. The result carries
 `benchmark: "LOFT retrieval_scifact_128k_test:few_shot_with_cot"`.
+[`loft_retrieval`](loft_retrieval.md) runs all 13 text-retrieval datasets.
 
 > **Renamed.** This suite was previously registered as `loft_x_arxiv`. LOFT ships no "arXiv"
 > task, so the old name did not say what runs. `loft_x_arxiv` still works as a deprecated alias

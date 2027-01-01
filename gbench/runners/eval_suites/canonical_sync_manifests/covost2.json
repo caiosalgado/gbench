@@ -1,0 +1,7 @@
+{
+  "synced": "2026-12-25",
+  "upstream": "CoVoST 2 (arXiv 2007.10310, github.com/facebookresearch/covost); prompt of the Gemma 4 model card (huggingface.co/google/gemma-4-E2B-it, Automatic Speech Translation)",
+  "revision": "4cddf32dedd6bfef86ca3a40f49b27e252650f3f",
+  "dataset": "fixie-ai/covost2 (test splits into English) @ 17c8c81e331e7a6929118121771a58c7ef7331d8, rows and translations equal to the authors' covost_v2.<lang>_en.tsv (CC0-1.0)",
+  "method": "de, es, fr, it, ja, ru, zh-CN into English (62,325 clips; GBENCH_COVOST2_LANGS: any of the 21); the prompt, then the clip as an input_audio MP3 part; the text after the last 'English:' of the reply, else the whole reply; sacreBLEU 2.6.0 corpus BLEU with its default options (case-sensitive, 13a) per language as in the paper, headline = mean over the languages"
+}

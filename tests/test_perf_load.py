@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from perf_sim import CapacityServer, Latency, UnlimitedServer  # noqa: E402
 
 from gbench.analysis.perf_load import (  # noqa: E402
-    INDETERMINATE, NOT_DETECTED, SATURATED, assign_workers, cohort, completion_bound_s,
+    INDETERMINATE, NOT_DETECTED, SATURATED, _t_crit, assign_workers, cohort, completion_bound_s,
     completion_fraction, in_flight_at, merged_schedule, offered_rate_ci, queue_growth,
     request_count,
 )
@@ -52,6 +52,22 @@ def test_realized_rate_lies_in_its_poisson_ci():
         ci = offered_rate_ci(len(s), s[-1])
         inside += ci["low"] <= 10.0 <= ci["high"]
     assert inside / len(SEEDS) > 0.9                             # ~95% nominal
+
+
+@pytest.mark.parametrize("n", [2, 3, 5, 10, 40, 300, 1300, 10_000, 100_000])
+def test_offered_rate_interval_matches_scipy(n):
+    chi2 = pytest.importorskip("scipy.stats").chi2
+    for alpha in (0.0, 1e-12, 1e-6, 1e-4, 0.01, 0.05, 0.3, 0.9, 1.0):
+        ci = offered_rate_ci(n, 0.5, alpha)                      # 2 * span is 1
+        assert ci["low"] == pytest.approx(chi2.ppf(alpha / 2, 2 * n), rel=1e-10, abs=0), alpha
+        assert ci["high"] == pytest.approx(chi2.ppf(1 - alpha / 2, 2 * n), rel=1e-10, abs=0), alpha
+
+
+@pytest.mark.parametrize("df", [1, 2, 3, 5, 8, 18, 30, 100, 1000, 10_000])
+def test_t_critical_value_matches_scipy(df):
+    t = pytest.importorskip("scipy.stats").t
+    for alpha in (0.0, 1e-12, 1e-6, 1e-4, 0.01, 0.05, 0.2, 0.3, 0.5, 0.7, 0.99, 1.0):
+        assert _t_crit(df, alpha) == pytest.approx(t.ppf(1 - alpha, df), rel=1e-10, abs=0), alpha
 
 
 @pytest.mark.parametrize("qps", [0.13, 0.26, 5.0, 50.0, 100.0])

@@ -23,13 +23,15 @@ and no saved headline is changed.
 
 * The unit is the question. The attempts of one question (--attempt-count) are
   averaged first: they are not independent samples. So are GPQA's repeats, one
-  copy of the question per option order (PERMUTED_REPEATS).
+  copy of the question per option order (PERMUTED_REPEATS), and the languages
+  one question is asked in (_group_languages).
 * A sample left unscored (base.is_scored) or lost by a run counts as 0
   (docs/evals_roadmap.md, rule 6) and is counted in the report. Saved headlines
   leave unscored samples out, so a note says when the two numbers differ.
-* Every question 0 or 1 in both runs: the exact two-sided McNemar test and the
-  Bonett-Price interval. Otherwise: a finite-sample bounded-mean betting test
-  and interval, assuming independent question-level paired score differences.
+* Every question 0 or 1 in both runs, and of equal weight: the exact two-sided
+  McNemar test and the Bonett-Price interval. Otherwise: a finite-sample
+  bounded-mean betting test and interval, assuming independent question-level
+  paired score differences.
 * Perception Test questions can share a video. In that case, use one
   bounded difference per video for inference and score each question as usual.
 * p-values are Holm-adjusted over the suites compared. "A higher" / "B higher"
@@ -88,12 +90,13 @@ class CompareError(ValueError):
 
 
 class Paired(NamedTuple):
-    """One question: its mean score in each run, and whether every attempt was
-    scored in both."""
+    """One question: its mean score in each run, whether every attempt was
+    scored in both, and how many samples it stands for (its languages)."""
 
     a: float
     b: float
     scored: bool
+    copies: int = 1
 
 
 # --------------------------------------------------------------------------- #
@@ -179,23 +182,20 @@ def holm(p_values: Sequence[float]) -> List[float]:
     return out
 
 
-def _video_test(
-    diffs: Sequence[float], videos: Sequence[str],
+def _cluster_test(
+    totals: Sequence[float], sizes: Sequence[int],
 ) -> Tuple[float, Tuple[float, float]]:
-    """Allow arbitrary dependence within each video, keeping question weights."""
-    groups: Dict[str, List[float]] = {}
-    for video, diff in zip(videos, diffs, strict=True):
-        groups.setdefault(video, []).append(diff)
-
-    # Use a common bound so every question keeps the same weight.
+    """Test and 95% interval for the mean difference per sample, when samples
+    come in independent groups: `totals` are their summed differences, `sizes`
+    their sample counts. Any dependence within a group is allowed."""
+    # Use a common bound so every sample keeps the same weight.
     # At the true mean the expected factors for each product average to
-    # one. Independence across videos and AM-GM bound the expected product
-    # by one even if individual videos have different means.
-    largest = max(map(len, groups.values()))
-    totals = [sum(ds) / largest for ds in groups.values()]
-    p_value, (low, high) = bounded_mean_test(totals)
-    # Convert the mean of the bounded totals back to a mean per question.
-    scale = largest * len(groups) / len(diffs)
+    # one. Independence across groups and AM-GM bound the expected product
+    # by one even if individual groups have different means.
+    largest = max(sizes)
+    p_value, (low, high) = bounded_mean_test([t / largest for t in totals])
+    # Convert the mean of the bounded totals back to a mean per sample.
+    scale = largest * len(sizes) / sum(sizes)
     return p_value, (max(-1.0, low * scale), min(1.0, high * scale))
 
 
@@ -203,30 +203,49 @@ def paired_statistics(
     pairs: Sequence[Paired], *, videos: Sequence[str] = (),
 ) -> Dict[str, Any]:
     """The paired comparison of B with A over `pairs` (at least one), scores
-    and differences in points out of 100."""
+    and differences in points out of 100.
+
+    A question asked in more languages counts for more, as in the saved score.
+    The independent unit is the question, or the video when questions share
+    one; `_cluster_test` weighs each unit by its samples."""
     diffs = [p.b - p.a for p in pairs]
     wins = sum(d > 1e-9 for d in diffs)
     losses = sum(d < -1e-9 for d in diffs)
     n = len(pairs)
+    samples = sum(p.copies for p in pairs)
+    even = samples == n * max(p.copies for p in pairs)
     interval: Optional[Tuple[float, float]]
     if videos and len(videos) != n:
         raise ValueError("Expected one video id per paired question")
     video_count = len(set(videos))
-    if 0 < video_count < n:
-        test = "video_bounded_betting"
-        p_value, interval = _video_test(diffs, videos)
-    elif all(x in (0.0, 1.0) for p in pairs for x in (p.a, p.b)):
+    shared = 0 < video_count < n
+    if even and not shared and all(
+        x in (0.0, 1.0) for p in pairs for x in (p.a, p.b)
+    ):
         test, p_value = "mcnemar_exact", mcnemar_exact_p(wins, losses)
         interval = mcnemar_interval(wins, losses, n)
     else:
-        test = "bounded_betting"
-        p_value, interval = bounded_mean_test(diffs)
+        test = "video_bounded_betting" if shared else "bounded_betting"
+        units: Dict[Any, List[Paired]] = {}
+        for unit, pair in zip(videos if shared else range(n), pairs):
+            units.setdefault(unit, []).append(pair)
+        p_value, interval = _cluster_test(
+            [sum((p.b - p.a) * p.copies for p in u) for u in units.values()],
+            [sum(p.copies for p in u) for u in units.values()],
+        )
     return {
         "questions": n,
         **({"videos": video_count} if videos else {}),
-        "score_a": round(sum(p.a for p in pairs) / n * 100.0, 2),
-        "score_b": round(sum(p.b for p in pairs) / n * 100.0, 2),
-        "difference": round(sum(diffs) / n * 100.0, 2),
+        "score_a": round(
+            sum(p.a * p.copies for p in pairs) / samples * 100.0, 2
+        ),
+        "score_b": round(
+            sum(p.b * p.copies for p in pairs) / samples * 100.0, 2
+        ),
+        "difference": round(
+            sum(d * p.copies for d, p in zip(diffs, pairs)) / samples * 100.0,
+            2,
+        ),
         "ci95": [round(x * 100.0, 2) for x in interval] if interval else None,
         "b_wins": wins,
         "b_losses": losses,
@@ -406,9 +425,75 @@ def _score_path(a: Result, b: Result) -> Tuple[str, ...]:
 #: attempt at its source question (source_sample_idx), not a question.
 PERMUTED_REPEATS = frozenset({"gpqa", "gpqa_diamond"})
 
+#: Suites that ask one question in several languages, each a sample of its own,
+#: and the start of its sample_key: the question's id follows it. `{lang}` is
+#: the trace's category.
+LANGUAGE_COPIES: Dict[str, str] = {
+    "multijail": "id:",
+    "multipl_e": "problem_id:{lang}/",
+}
+
+#: Multilingual MMLU saves no question id, but its full set is row 0 in each of
+#: its languages, then row 1, ...: there global_idx gives the row. A
+#: --eval-limit draw loses that position, and its samples stay questions.
+_MMMLU, _MMMLU_LANGUAGES, _MMMLU_SAMPLES = "multilingual_mmlu", 14, 14 * 14042
+
+#: Languages are grouped when the runs ask a question in at least this many on
+#: average. A small --eval-limit draw asks most questions once: its samples are
+#: close to independent, and grouping the few pairs would only cost power.
+_MIN_LANGUAGES = 2
+
+
+class LanguageCopy(NamedTuple):
+    """One attempt at a question in one of its languages. The sample_key keeps
+    a copy from pairing with other text at the same place."""
+
+    attempt: Any
+    language: Any
+    sample_key: str
+
+
+def _language_question(result: Result, trace: Dict[str, Any]) -> Optional[str]:
+    """The question a trace asks in one of several languages, or None."""
+    suite = str(result.get("eval_name"))
+    key, position, _attempt = _trace_identity(trace)
+    if suite == _MMMLU:
+        if type(position) is not int or not 0 <= position < _MMMLU_SAMPLES:
+            return None
+        return str(position // _MMMLU_LANGUAGES)
+    start = LANGUAGE_COPIES.get(suite)
+    if start is None:
+        return None
+    start = start.format(lang=trace.get("category"))
+    return (key[len(start):] or None) if key.startswith(start) else None
+
+
+def _is_full_mmmlu(result: Result) -> bool:
+    attempts = {t.get("attempt_idx") or 0 for t in result["sample_traces"]}
+    return result.get("total_questions") == len(attempts) * _MMMLU_SAMPLES
+
+
+def _group_languages(a: Result, b: Result) -> bool:
+    """Whether the runs ask their questions in several languages each. Decided
+    for both runs at once, and without looking at a score."""
+    suite = str(a.get("eval_name"))
+    if suite == _MMMLU:
+        if not (_is_full_mmmlu(a) and _is_full_mmmlu(b)):
+            return False
+    elif suite not in LANGUAGE_COPIES:
+        return False
+    copies = {
+        (_language_question(r, t), t.get("category"))
+        for r in (a, b) for t in r["sample_traces"]
+    }
+    questions = {question for question, _language in copies}
+    if None in questions:
+        return False
+    return suite == _MMMLU or len(copies) >= _MIN_LANGUAGES * len(questions)
+
 
 def _by_question(
-    result: Result, path: Tuple[str, ...]
+    result: Result, path: Tuple[str, ...], languages: bool = False
 ) -> Dict[Question, Dict[Any, Optional[float]]]:
     """{question: {attempt: score, None when it was left unscored}}."""
     from .runners.eval_suites.base import is_scored
@@ -423,6 +508,10 @@ def _by_question(
             # the runs pair a copy only with the same question asked the same way.
             attempt = (t.get("attempt_idx", 0), key)
             key, position = f"source question {source}", None
+        elif languages:
+            question = _language_question(result, t)
+            attempt = LanguageCopy(attempt, t.get("category"), key)
+            key, position = f"question {question}", None
         score = float(_trace_score(t, path) or 0.0) if is_scored(t) else None
         out.setdefault((key, position), {})[attempt] = score
     return out
@@ -463,7 +552,11 @@ def compare_results(a: Entry, b: Entry) -> Dict[str, Any]:
         return _refuse(row, problems + _condition_problems(a, b))
 
     path = _score_path(ra, rb)
-    sides = {"a": _by_question(ra, path), "b": _by_question(rb, path)}
+    grouped = _group_languages(ra, rb)
+    sides = {
+        "a": _by_question(ra, path, grouped),
+        "b": _by_question(rb, path, grouped),
+    }
     questions = sorted(
         set(sides["a"]) | set(sides["b"]),
         key=lambda q: (q[1] is None, q[1] or 0, q[0]),
@@ -482,7 +575,10 @@ def compare_results(a: Entry, b: Entry) -> Dict[str, Any]:
             values = [have.get(k) for k in attempts]
             scored = scored and None not in values
             means[side] = sum(v or 0.0 for v in values) / len(attempts)
-        pairs.append(Paired(means["a"], means["b"], scored))
+        languages = {k[1:] for k in attempts if isinstance(k, LanguageCopy)}
+        pairs.append(
+            Paired(means["a"], means["b"], scored, max(1, len(languages)))
+        )
 
     # A sample without a trace counts as 0 only where the run itself says it
     # lost samples; otherwise the runs drew different questions.
@@ -541,6 +637,12 @@ def compare_results(a: Entry, b: Entry) -> Dict[str, Any]:
             clean, videos=[v for v, p in zip(videos, pairs) if p.scored]
         )
     )
+    copies = sum(p.copies for p in pairs)
+    if copies > len(pairs):
+        row["notes"].append(
+            f"{copies} samples ask {len(pairs)} questions in several "
+            "languages: each question is one observation"
+        )
     _add_notes(row, ra, rb, len(pairs) - len(clean))
     return row
 

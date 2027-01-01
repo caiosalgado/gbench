@@ -1,0 +1,8 @@
+{
+  "synced": "2026-12-30",
+  "upstream": "github.com/ServiceNow/webarena-verified",
+  "revision": "6473f72db5dcefc97b5725b59e734504edc28a21 (webarena-verified 1.2.3); agentlab 0.4.2; browsergym-webarena-verified 0.14.3; the site images by digest (webarena_verified.SITES)",
+  "dataset": "webarena-verified 1.2.3 (assets/dataset/webarena-verified.json, 812 tasks)",
+  "checksum": "sha256:d65275660814663375028e9017e1f929e3c38321041b125795e2713b52243d30",
+  "method": "delegated to BrowserGym's webarena_verified benchmark with AgentLab's GenericAgent (FLAGS_GPT_4o, at most 30 steps) in the local image gbench-webarena-verified:1.2.3 (gbench/docker/webarena_verified.Dockerfile); score = webarena-verified's task score (1 only if every evaluator passes; no LLM judge) in place of BrowserGym's mean over the evaluators, with the bodies of requests and replies read from the Playwright trace's files (webarena-verified issue 62: without them no task that checks one can pass) and the cookies of a redirect from the request that follows it; the sites run in new containers for each run, on a Docker network without internet access; official max_tokens 4096; episodes with a harness error run again in at most three rounds, unless more than 30% of them failed (AgentLab's Study.run), and are left out of the score if they still fail"
+}

@@ -105,9 +105,9 @@ Per suite:
   complex_constraints, cybergym, deepswe, mathvision, multipl_e, officeqa_pro, ojbench,
   perception_test, programbench, spider2, coco_caption, complexfuncbench, gaia, gaia2, mobilegym,
   mobilegym_pp, skillsbench, swe_atlas_qna, terminal_bench, terminal_bench_4,
-  terminal_bench_science, toolbench, wildclawbench, putnam, putnam_formal, swe_lancer,
-  ui_control_osworld), the MCP image and server-credential checks (mcp_atlas, mcp_bench), the
-  MathArena image check
+  terminal_bench_science, toolbench, webarena_verified, wildclawbench, putnam, putnam_formal,
+  swe_lancer, ui_control_osworld), the MCP image and server-credential checks (mcp_atlas,
+  mcp_bench), the MathArena image check
   (aime, hmmt), the checkout and image checks of aider_polyglot, livebench, omnidocbench,
   gorilla_apibench, api_bank, cyberseceval, nestful and ruler, the isolated `check_binop_evaluator`
   bubblewrap check (Seatbelt on macOS; acebench), the code-execution sandbox (bubblewrap on Linux,
@@ -124,8 +124,8 @@ Per suite:
   (`sentence-transformers`, `networkx`), `causalbench` (`nltk` and `punkt` data),
   `ifeval` (`langdetect`, `nltk` and `punkt` data), `agent_dojo` (`agentdojo`),
   `bundled_detection` (`pycocotools`), `harmbench` (`spacy`, `datasketch`),
-  `i18n_translate` (`sacrebleu`, `portalocker`), `mtob` (`sacrebleu`), and `librispeech_asr`
-  (`regex`, `more-itertools`).
+  `i18n_translate` (`sacrebleu`, `portalocker`), `mtob` (`sacrebleu`), `covost2` (`sacrebleu`),
+  and `librispeech_asr` (`regex`, `more-itertools`).
 - The suites that use the Gemini cascade: the key is set (presence only; the suites whose own check
   validates the key with the Gemini API's model list do so, which spends no generation quota).
 - `swe_bench_live`'s Windows tab needs a Windows host: on Linux it is listed as a note, because the
@@ -232,8 +232,8 @@ Notes on the rules:
   mcp_bench, mobilegym, mobilegym_pp, multi_swe_bench, officeqa_pro, programbench, skillsbench,
   swe_atlas_qna, swe_bench_live, swe_bench_multilingual, swe_bench_pro, swe_lancer, tau2, tau3,
   terminal_bench, terminal_bench_4, terminal_bench_science, toolbench, ui_control_osworld,
-  wildclawbench. The follow-up is seen on the tap (a longer conversation after an answered
-  request) or in the relay's record (`smoke_second_requests`).
+  webarena_verified, wildclawbench. The follow-up is seen on the tap (a longer conversation after
+  an answered request) or in the relay's record (`smoke_second_requests`).
 - The scorer is the suite's real one: a smoke result records `smoke_scored` before its accuracy
   is withheld.
 
@@ -366,7 +366,7 @@ Scheduling:
   | vqa | docvqa, infographicvqa, chartqa, textvqa, charxiv | 1 | |
   | mcp | mcp_bench, mcp_atlas | 1 | MCP server containers |
   | mobilegym | mobilegym, mobilegym_pp | 1 | one gbench-mobilegym image and Playwright Chromium pool |
-  | long_context | mrcr, mtob, beam_128k, aa_lcr, ruler, longbench_v2_code | 2 | 128K-token prompts fill the KV cache |
+  | long_context | mrcr, mtob, beam_128k, aa_lcr, ruler, longbench_v2_code, loft_retrieval | 2 | 128K-token prompts fill the KV cache |
   | search | the selected suites among browsecomp, deepsearch_qa, gaia, bfcl, bfcl_v4_agentic, mcp_atlas, wildclawbench | k = min(selected, N, 4) | the Gemini search rate |
 
 - The Gemini search rate is split: each search suite gets `GBENCH_SEARCH_MAX_RPS` = (your value,

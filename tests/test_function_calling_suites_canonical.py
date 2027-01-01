@@ -581,11 +581,13 @@ def _endpoint(answer):
 
 
 def test_report_contract_catches_the_float_shape(monkeypatch, tmp_path):
-    """The contract check itself: the pre-fix {task: float} shape aborts the evals.py loop."""
+    """The shape guard still rejects {task: float} for counted suites, while reports render scalar scores."""
     bad = {"accuracy": 50.0, "status": "success", "total_questions": 2, "correct_answers": 1,
            "category_accuracy": {"a": 50.0, "b": 50.0}}
-    with pytest.raises(AttributeError):
-        _through_reports(bad, "nexusraven_api_eval", tmp_path, monkeypatch)
+    with pytest.raises(AssertionError):
+        _assert_category_shape(bad)
+    out = _through_reports(bad, "nexusraven_api_eval", tmp_path, monkeypatch)
+    assert out["category_accuracy"] == {"a": 50.0, "b": 50.0}
 
 
 def test_gorilla_result_through_reports(monkeypatch, tmp_path):

@@ -187,6 +187,7 @@ BUILTIN_PILLARS = [
             "beam_128k",
             "facts_grounding",
             "graphwalks",
+            "loft_retrieval",
             "loft_scifact",
             "longbench_v2_code",
             "mrcr",
@@ -229,6 +230,7 @@ BUILTIN_PILLARS = [
             "terminal_bench_science",
             "toolbench",
             "ui_control_osworld",
+            "webarena_verified",
             "wildclawbench",
         ],
     ),
@@ -305,6 +307,7 @@ BUILTIN_PILLARS = [
     (
         "9. AUDIO & SPEECH UNDERSTANDING",
         [
+            "covost2",
             "fleurs_asr",
             "librispeech_asr",
             "mmau",
@@ -326,12 +329,12 @@ PT_CROSS_PILLAR_SUITES = ("mmlu", "wmdp")
 #: and the summary tables.
 NAMED_ONLY_SUITES = (
     "agents_last_exam", "arc_challenge", "arc_easy", "bbh", "biomysterybench",
-    "boolq", "chartography", "complex_constraints", "cybergym", "deepswe",
-    "fleurs_asr", "gsm8k_base", "hellaswag", "humaneval_base", "lambada_openai",
-    "librispeech_asr", "long_context_ppl", "mbpp_base", "mhj", "mmau", "nq_open",
-    "officeqa_pro", "paloma", "perception_test", "piqa", "programbench",
-    "spoken_squad", "swe_lancer", "triviaqa", "truthfulqa_mc",
-    "ui_control_osworld", "wikitext", "wildguard", "winogrande",
+    "boolq", "chartography", "complex_constraints", "covost2", "cybergym",
+    "deepswe", "fleurs_asr", "gsm8k_base", "hellaswag", "humaneval_base",
+    "lambada_openai", "librispeech_asr", "loft_retrieval", "long_context_ppl", "mbpp_base", "mhj",
+    "mmau", "nq_open", "officeqa_pro", "paloma", "perception_test", "piqa",
+    "programbench", "spoken_squad", "swe_lancer", "triviaqa", "truthfulqa_mc",
+    "ui_control_osworld", "webarena_verified", "wikitext", "wildguard", "winogrande",
 )
 
 
@@ -1460,7 +1463,7 @@ class EvalsBenchmarkRunner:
                         f"Saved {eval_name.upper()} evaluation traces to {output_file}"
                     )
 
-                    from ..cli import _attempt_split, _category_cells, _correct_cell
+                    from ..cli import _attempt_split, _category_cells, _category_rows, _correct_cell
                     acc = res.get("accuracy", 0.0)
                     tot = res.get("total_questions", 0)
                     # a protocol that answers each question several times (gpqa's 10, lcb's
@@ -1476,9 +1479,9 @@ class EvalsBenchmarkRunner:
                     if 1 < len(cat_acc) <= 25:
                         cat_lines = ("\n--- By Category (all attempts) ---\n" if split
                                      else "\n--- By Category ---\n") + "\n".join(
-                            f"  {c:<22} {_category_cells(s)[0]}/{s.get('total', 0)} "
+                            f"  {c:<22} {_category_cells(s, res)[0]}/{s.get('total', 0)} "
                             f"({_fmt_eval_score(s.get('accuracy'), res)})"
-                            for c, s in sorted(cat_acc.items())
+                            for c, s in _category_rows(cat_acc)
                         )
                     score_label = (
                         "Score (BPB):            " if _is_bpb_result(res)

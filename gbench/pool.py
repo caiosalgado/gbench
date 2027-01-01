@@ -86,7 +86,7 @@ logger = logging.getLogger("gbench.pool")
 SWE_FAMILY = frozenset({"swe_bench_live", "swe_bench_pro", "swe_bench_multilingual",
                         "multi_swe_bench", "copilot_bench_swe"})
 LONG_CONTEXT_SUITES = frozenset({"mrcr", "mtob", "beam_128k", "aa_lcr", "ruler",
-                                 "longbench_v2_code"})
+                                 "longbench_v2_code", "loft_retrieval"})
 
 #: (family, members, how many of them may run at once). A suite is in at most one family.
 FAMILIES: Tuple[Tuple[str, FrozenSet[str], int], ...] = (

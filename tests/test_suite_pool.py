@@ -61,8 +61,8 @@ def test_family_caps_block_a_second_member_and_allow_two_swe():
 
 
 def test_every_family_member_is_a_builtin_suite():
-    from gbench.runners.evals import builtin_all_suites
-    known = set(builtin_all_suites())
+    from gbench.runners.evals import BUILTIN_PILLARS
+    known = {suite for _, suites in BUILTIN_PILLARS for suite in suites}
     for name, members, cap in pool.FAMILIES:
         assert members <= known, (name, members - known)
         assert cap >= 1

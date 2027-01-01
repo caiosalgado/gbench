@@ -22,6 +22,7 @@ same gate is meaningful at 0.1 req/s on a laptop GPU and at 100 req/s on a large
 """
 
 import math
+from statistics import NormalDist
 from typing import Dict, List, Optional, Sequence
 
 import numpy as np
@@ -63,16 +64,45 @@ def request_count(qps: float, min_prompts: int, min_steady: int,
     return n
 
 
+def _chi2_ppf(p: float, n: int) -> float:
+    """Chi-square quantile for 2n degrees of freedom, n >= 1: 2x with P(n, x) = p, P the
+    regularized lower incomplete gamma function.
+
+    Newton on the log of the smaller tail, from the Wilson-Hilferty estimate. That log is
+    concave in log x (lower tail) and in x (upper tail), so the steps cannot diverge, and
+    both tails are sums of positive terms, so nothing cancels."""
+    if not 0.0 < p < 1.0:
+        return {0.0: 0.0, 1.0: math.inf}.get(p, math.nan)
+    lower = p < 0.5
+    log_p = math.log(p if lower else 1.0 - p)
+    # P(n, x) <= x^n / n! bounds x from below where Wilson-Hilferty is too small or negative.
+    x = max(n * (1.0 - 1.0 / (9 * n) + NormalDist().inv_cdf(p) / (3.0 * math.sqrt(n))) ** 3,
+            math.exp((math.log(p) + math.lgamma(n + 1)) / n))
+    for _ in range(50):
+        total = term = 1.0
+        k = 0
+        while term > 1e-17 * total:
+            k += 1
+            term *= x / (n + k) if lower else (n - k) / x
+            total += term
+        ratio = total / (n if lower else x)                      # tail / (x * density)
+        log_tail = n * math.log(x) - x - math.lgamma(n) + math.log(ratio)
+        step = ratio * (log_tail - log_p)
+        x *= math.exp(-step) if lower else 1.0 + step
+        if abs(step) < 1e-10:                                    # the next one is ~step^2
+            break
+    return 2.0 * x
+
+
 def offered_rate_ci(n: int, span_s: float, alpha: float = 0.05) -> Dict[str, float]:
     """Realized offered rate of a Poisson schedule whose n-th arrival is at span_s:
     the unbiased estimate (n - 1) / span and the exact chi-square interval
     [chi2(a/2, 2n), chi2(1 - a/2, 2n)] / (2 span)."""
     if n <= 1 or span_s <= 0:
         return {"rate": 0.0, "low": 0.0, "high": 0.0}
-    from scipy.stats import chi2
     return {"rate": (n - 1) / span_s,
-            "low": float(chi2.ppf(alpha / 2, 2 * n)) / (2 * span_s),
-            "high": float(chi2.ppf(1 - alpha / 2, 2 * n)) / (2 * span_s)}
+            "low": _chi2_ppf(alpha / 2, n) / (2 * span_s),
+            "high": _chi2_ppf(1 - alpha / 2, n) / (2 * span_s)}
 
 
 def percentile_inf(values: Sequence[float], q: float = 99.0) -> float:
@@ -131,10 +161,50 @@ def _batch_means(x: np.ndarray, y: np.ndarray, batches: int, stat: str = "median
     return (np.array([x[i].mean() for i in idx]), np.array([f(y[i]) for i in idx]))
 
 
+def _beta_cf(a: float, b: float, x: float) -> float:
+    """Continued fraction h of the regularized incomplete beta function,
+    I_x(a, b) = x^a (1 - x)^b h / (a B(a, b)), by the modified Lentz method."""
+    tiny = 1e-300
+    c = 1.0
+    h = d = 1.0 / ((1.0 - (a + b) * x / (a + 1.0)) or tiny)
+    for m in range(1, 1000):
+        for coef in (m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m)),
+                     -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1))):
+            d = 1.0 / ((1.0 + coef * d) or tiny)
+            c = (1.0 + coef / c) or tiny
+            h *= c * d
+        if abs(c * d - 1.0) < 1e-15:
+            break
+    return h
+
+
 def _t_crit(df: int, one_sided_alpha: float) -> float:
-    """Student t critical value (scipy is a core gbench dependency)."""
-    from scipy.stats import t as _t
-    return float(_t.ppf(1.0 - one_sided_alpha, df))
+    """Student t critical value: the t whose upper tail is ``one_sided_alpha``.
+
+    Newton in log t on the log of the tail, or of P(0 < T < t) near the median, so the
+    solved probability never comes from a difference. Both logs are concave in log t, so
+    the steps cannot diverge from the normal quantile they start at."""
+    p = 1.0 - one_sided_alpha
+    if not 0.0 < p < 1.0:
+        return {0.0: -math.inf, 1.0: math.inf}.get(p, math.nan)
+    if p == 0.5:
+        return 0.0
+    tail = min(p, 1.0 - p)
+    central = tail > 0.25
+    log_p = math.log(abs(p - 0.5) if central else tail)
+    a, b = (0.5, df / 2) if central else (df / 2, 0.5)
+    log_norm = math.lgamma((df + 1) / 2) - math.lgamma(df / 2) - 0.5 * math.log(math.pi)
+    t = abs(NormalDist().inv_cdf(p))
+    for _ in range(50):
+        r = t * t / df
+        ratio = _beta_cf(a, b, (r if central else 1.0) / (1.0 + r)) / (2 * a)
+        log_prob = (log_norm + 0.5 * math.log(r) - (df + 1) / 2 * math.log1p(r)
+                    + math.log(ratio))
+        step = ratio * (log_prob - log_p)
+        t *= math.exp(-step if central else step)
+        if abs(step) < 1e-10:
+            break
+    return math.copysign(t, p - 0.5)
 
 
 def queue_growth(times: Sequence[float], values: Sequence[float],

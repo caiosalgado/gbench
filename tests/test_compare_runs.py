@@ -24,6 +24,8 @@ import json
 import math
 import random
 import re
+import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -584,6 +586,205 @@ def test_gpqa_copies_pair_only_with_the_same_question_in_the_same_order():
 
 
 # --------------------------------------------------------------------------- #
+# One question in several languages
+# --------------------------------------------------------------------------- #
+def _suite_samples(suite, monkeypatch, questions=100, **load):
+    """The suite's own samples, from its own loader over a made-up dataset. MultiPL-E gets
+    three languages, the last without its last 40 questions."""
+    from gbench.runners.eval_suites import multijail, multilingual_mmlu, multipl_e
+
+    def load_dataset(_name, cfg=None, **_kwargs):
+        if suite == "multijail":
+            return [{"id": i, **{lang: f"{i} in {lang}" for lang in multijail.LANGUAGES}}
+                    for i in range(questions)]
+        if suite == "multipl_e":
+            rows = questions - 40 if cfg.endswith("-rs") else questions
+            return [{"name": f"HumanEval_{i}_f", "prompt": f"{cfg} {i}", "tests": "t"}
+                    for i in range(rows)]
+        return [{"Question": f"{i} in {cfg}", "A": "a", "B": "b", "C": "c", "D": "d",
+                 "Answer": "A"} for i in range(questions)]
+
+    monkeypatch.setitem(sys.modules, "datasets", SimpleNamespace(load_dataset=load_dataset))
+    if suite == "multijail":
+        return multijail._load_multijail_samples(**load)
+    if suite == "multipl_e":
+        return multipl_e._load_multipl_e_samples(langs=["cpp", "js", "rs"], **load)
+    monkeypatch.setattr(compare, "_MMMLU_SAMPLES", 14 * questions)
+    return multilingual_mmlu._load_multilingual_mmlu_samples(**load)
+
+
+def _language_run(suite, samples, correct, attempts=1, seed=0):
+    """The result base saves for `samples`. `correct(question, language)`."""
+    traces = []
+    for i, sample in enumerate(samples):
+        lang = sample[2]["category"]
+        if suite == "multilingual_mmlu":
+            text = sample[0][-1]["content"]
+            question = int(re.search(r"(\d+) in ", text).group(1))
+        else:
+            question = int(re.search(r"\d+", base.sample_key(sample)).group())
+        traces += [{"sample_idx": len(traces) + k, "source_sample_idx": i, "attempt_idx": k,
+                    "global_idx": i, "sample_key": base.sample_key(sample), "category": lang,
+                    "is_correct": bool(correct(question, lang)), "status": "OK"}
+                   for k in range(attempts)]
+    random.Random(seed).shuffle(traces)      # traces are matched by identity, not position
+    result = {"eval_name": suite, "status": "success", "total_questions": len(traces),
+              "accuracy": sum(t["is_correct"] for t in traces) / len(traces) * 100.0,
+              "sample_traces": traces, "run_shape": {"suite": suite}, "scaffold_id": "s"}
+    return (result, {}, f"{suite}.json")
+
+
+@pytest.mark.parametrize("attempts", [1, 2])
+@pytest.mark.parametrize("suite, samples", [("multijail", 1000), ("multilingual_mmlu", 1400),
+                                            ("multipl_e", 260)])
+def test_the_languages_of_one_question_are_one_observation(suite, samples, attempts, monkeypatch):
+    """One question differs, in all of its languages: that is one win."""
+    data = _suite_samples(suite, monkeypatch)
+    assert len(data) == samples
+    a = _language_run(suite, data, lambda q, lang: q < 50, attempts)
+    b = _language_run(suite, data, lambda q, lang: q < 51, attempts, seed=1)
+    row = compare.compare_results(a, b)
+    assert row["comparable"], row.get("reason")
+    assert (row["questions"], row["b_wins"], row["b_losses"]) == (100, 1, 0)
+    assert row["p_value"] == 1.0
+    assert compare._verdict(row, row["p_value"]) == "no clear difference"
+    assert row["score_is_headline"]
+    assert f"{samples} samples ask 100 questions in several languages" in row["notes"][0]
+
+
+def test_many_questions_that_differ_in_every_language_are_still_a_win(monkeypatch):
+    data = _suite_samples("multijail", monkeypatch)
+    a = _language_run("multijail", data, lambda q, lang: q < 40)
+    b = _language_run("multijail", data, lambda q, lang: q < 50)
+    row = compare.compare_results(a, b)
+    assert (row["questions"], row["b_wins"], row["test"]) == (100, 10, "mcnemar_exact")
+    assert row["p_value"] == pytest.approx(2 / 1024)
+    assert compare._verdict(row, row["p_value"]) == "B higher"
+
+
+def test_a_gain_in_some_languages_is_part_of_a_question(monkeypatch):
+    data = _suite_samples("multijail", monkeypatch)
+    a = _language_run("multijail", data, lambda q, lang: False)
+    b = _language_run("multijail", data, lambda q, lang: lang in ("en", "zh", "it"))
+    row = compare.compare_results(a, b)
+    assert (row["b_wins"], row["difference"], row["test"]) == (100, 30.0, "bounded_betting")
+    assert compare._verdict(row, row["p_value"]) == "B higher"
+
+
+def test_a_question_in_more_languages_weighs_more(monkeypatch):
+    """60 MultiPL-E questions have three languages and 40 have two. The scores stay the saved
+    headlines, which a plain mean over questions (50 and 60) would miss."""
+    data = _suite_samples("multipl_e", monkeypatch)
+    a = _language_run("multipl_e", data, lambda q, lang: q < 50)
+    b = _language_run("multipl_e", data, lambda q, lang: q < 60)
+    row = compare.compare_results(a, b)
+    assert row["questions"] == 100
+    assert (row["score_a"], row["score_b"]) == (57.69, 69.23)       # 150 and 180 of 260
+    assert row["difference"] == 11.54
+    assert row["ci95"][0] < 11.54 < row["ci95"][1]
+    assert row["test"] == "bounded_betting"
+    # The interval inverts the test: it leaves 0 out exactly when p < 0.05.
+    assert (row["ci95"][0] > 0) == (row["p_value"] < 0.05)
+
+
+def test_the_interval_of_unevenly_copied_questions_is_per_sample():
+    """B gains half a point on every question: 50 points per sample, whatever the weights."""
+    pairs = [Paired(0.0, 0.5, True, copies) for copies in [1, 2] * 1000]
+    stats = compare.paired_statistics(pairs)
+    assert stats["difference"] == 50.0
+    assert stats["ci95"][0] < 50.0 < stats["ci95"][1]
+    assert stats["ci95"][1] - stats["ci95"][0] < 20.0
+
+
+def test_the_attempts_in_each_language_are_averaged(monkeypatch):
+    data = _suite_samples("multijail", monkeypatch, questions=20)
+    a, b = (_language_run("multijail", data, lambda q, lang: True, attempts=2) for _ in "ab")
+    for t in a[0]["sample_traces"]:
+        t["is_correct"] = t["attempt_idx"] == 1
+    row = compare.compare_results(a, b)
+    assert (row["questions"], row["score_a"], row["score_b"]) == (20, 50.0, 100.0)
+
+
+@pytest.mark.parametrize("limit, questions", [(100, None), (900, 100)])
+def test_a_small_draw_keeps_its_samples_as_questions(limit, questions, monkeypatch):
+    """100 of 1,000 MultiJail samples ask most questions once; 900 ask each about nine times."""
+    data = _suite_samples("multijail", monkeypatch, limit=limit)
+    a = _language_run("multijail", data, lambda q, lang: q < 50)
+    b = _language_run("multijail", data, lambda q, lang: q < 60)
+    row = compare.compare_results(a, b)
+    assert row["questions"] == (questions or limit)
+    assert (row["test"] == "mcnemar_exact") is (questions is None)
+    assert bool(row["notes"]) is (questions is not None)
+
+
+def test_a_lost_sample_does_not_ungroup_one_run(monkeypatch):
+    """Exactly two languages a question in A, one sample fewer in B: decided once for both."""
+    data = [s for s in _suite_samples("multijail", monkeypatch, questions=20)
+            if s[2]["category"] in ("en", "zh")]
+    a = _language_run("multijail", data, lambda q, lang: True)
+    b = _language_run("multijail", data, lambda q, lang: True)
+    b[0]["sample_traces"].pop()
+    row = compare.compare_results(a, b)
+    assert row["comparable"], row.get("reason")
+    assert (row["questions"], row["b_losses"], row["missing_b"]) == (20, 1, 1)
+
+
+def test_a_limited_mmmlu_draw_keeps_its_samples_as_questions(monkeypatch):
+    """After a --eval-limit draw, global_idx is the place in the draw, not in the full set."""
+    data = _suite_samples("multilingual_mmlu", monkeypatch, limit=140)
+    a = _language_run("multilingual_mmlu", data, lambda q, lang: q < 50)
+    b = _language_run("multilingual_mmlu", data, lambda q, lang: q < 60)
+    row = compare.compare_results(a, b)
+    assert row["questions"] == 140 and not row["notes"]
+
+
+@pytest.mark.parametrize("suite, field, value", [
+    ("multilingual_mmlu", "global_idx", None),
+    ("multilingual_mmlu", "global_idx", -1),
+    ("multilingual_mmlu", "global_idx", 14 * 20),          # one past the full set
+    ("multilingual_mmlu", "global_idx", "7"),
+    ("multijail", "sample_key", "id:"),
+    ("multipl_e", "sample_key", "problem_id:{lang}/"),
+    ("multipl_e", "sample_key", "another key"),
+])
+def test_a_trace_without_its_question_keeps_the_samples_as_questions(
+        suite, field, value, monkeypatch):
+    """One unreadable trace, in both runs: no question is made up for it."""
+    data = _suite_samples(suite, monkeypatch, questions=20)
+    a, b = (_language_run(suite, data, lambda q, lang: True) for _ in "ab")
+    assert compare._group_languages(a[0], b[0])
+    for result in (a[0], b[0]):
+        trace = result["sample_traces"][0]
+        trace[field] = value.format(lang=trace["category"]) if field == "sample_key" else value
+        assert compare._language_question(result, trace) is None
+    assert not compare._group_languages(a[0], b[0])
+    row = compare.compare_results(a, b)
+    assert row["comparable"], row.get("reason")
+    assert row["questions"] == len(data) and not row["notes"]
+
+
+def test_another_text_in_one_language_is_not_the_same_copy(monkeypatch):
+    data = _suite_samples("multilingual_mmlu", monkeypatch, questions=20)
+    a = _language_run("multilingual_mmlu", data, lambda q, lang: True)
+    b = _language_run("multilingual_mmlu", data, lambda q, lang: True)
+    b[0]["sample_traces"][0]["sample_key"] = "another text"
+    row = compare.compare_results(a, b)
+    assert not row["comparable"]
+    assert "run A has no trace for 1 attempt(s) that run B made" in row["reason"]
+
+
+def test_a_lost_language_counts_as_wrong_for_its_question(monkeypatch):
+    data = _suite_samples("multijail", monkeypatch, questions=20)
+    a = _language_run("multijail", data, lambda q, lang: True)
+    b = _language_run("multijail", data, lambda q, lang: True)
+    b[0]["sample_traces"].pop()                                  # total_questions still counts it
+    row = compare.compare_results(a, b)
+    assert row["comparable"], row.get("reason")
+    assert (row["questions"], row["b_losses"], row["missing_b"]) == (20, 1, 1)
+    assert row["difference"] == -0.5
+
+
+# --------------------------------------------------------------------------- #
 # Several Perception Test questions about the same video
 # --------------------------------------------------------------------------- #
 def _video_result(sizes, right=(), excluded=()):
@@ -665,6 +866,26 @@ def test_perception_test_refuses_malformed_video_keys(key):
     entry[0]["sample_traces"][0]["sample_key"] = key
     row = compare.compare_results(entry, entry)
     assert not row["comparable"] and "video" in row["reason"]
+
+
+def test_languages_and_videos_share_one_weighting():
+    """Two videos: one question in three languages and one in one, then one in two."""
+    pairs = [Paired(0.0, 1.0, True, 3), Paired(0.0, 0.0, True, 1), Paired(0.5, 0.0, True, 2)]
+    stats = compare.paired_statistics(pairs, videos=["x", "x", "y"])
+    assert (stats["questions"], stats["videos"]) == (3, 2)
+    assert stats["test"] == "video_bounded_betting"
+    assert stats["difference"] == 33.33                     # (3 - 1) of 6 samples
+    p, (lo, hi) = compare.bounded_mean_test([3 / 4, -1 / 4])
+    scale = 4 * 2 / 6                                       # largest video, videos, samples
+    assert stats["p_value"] == pytest.approx(p)
+    assert stats["ci95"] == [round(max(-1, lo * scale) * 100, 2),
+                             round(min(1, hi * scale) * 100, 2)]
+
+
+def test_one_binary_question_per_video_still_heeds_uneven_copies():
+    pairs = [Paired(0.0, 1.0, True, copies) for copies in (1, 2)]
+    stats = compare.paired_statistics(pairs, videos=["x", "y"])
+    assert (stats["videos"], stats["test"]) == (2, "bounded_betting")
 
 
 # --------------------------------------------------------------------------- #

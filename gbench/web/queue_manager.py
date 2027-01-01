@@ -472,6 +472,23 @@ class QueueManager:
                 job_id, gcs_status="skipped", gcs_uri=None
             )
 
+    def _settle_gcs_status(self, job_id: str) -> None:
+        """Mark a finished job's GCS sync skipped if nothing resolved it.
+
+        A job that asked for a sync starts as "pending". One that ends without
+        reaching _finalize_gcs_sync (it died with the backend, or its task
+        raised) uploads nothing later either.
+        """
+        job = self.db.get_job(job_id)
+        if (
+            job is not None
+            and job["status"] not in ("queued", "running")
+            and job["gcs_status"] == "pending"
+        ):
+            self.db.update_gcs_status(
+                job_id, gcs_status="skipped", gcs_uri=None
+            )
+
     async def _watch_recovered_job(
         self,
         job_id: str,
@@ -593,6 +610,7 @@ class QueueManager:
                 except OSError:
                     pass
             self._cancelled_ids.discard(job_id)
+            self._settle_gcs_status(job_id)
             self._active_tasks.pop(job_id, None)
             self._notify_log_eof(job_id)
             self._wake_event.set()
@@ -610,6 +628,7 @@ class QueueManager:
                     exit_code=None,
                     error="web backend restarted while job was not running",
                 )
+                self._settle_gcs_status(job["id"])
                 self.db.release_lease(job["id"])
                 recovered.append(job["id"])
             else:
@@ -749,9 +768,7 @@ class QueueManager:
                 exit_code=None,
                 error="cancelled while queued",
             )
-            self.db.update_gcs_status(
-                job_id, gcs_status="skipped", gcs_uri=None
-            )
+            self._settle_gcs_status(job_id)
             self.db.release_lease(job_id)
             self._notify_log_eof(job_id)
             updated = self.db.get_job(job_id)
@@ -803,6 +820,7 @@ class QueueManager:
                 exit_code=None,
                 error="cancelled by user",
             )
+            self._settle_gcs_status(job_id)
             self.db.release_lease(job_id)
             self._cancelled_ids.discard(job_id)
             self._notify_log_eof(job_id)
@@ -1341,6 +1359,7 @@ class QueueManager:
                     pass
             self._procs.pop(job_id, None)
             self._cancelled_ids.discard(job_id)
+            self._settle_gcs_status(job_id)
             self.db.release_lease(job_id)
             self._active_tasks.pop(job_id, None)
             self._notify_log_eof(job_id)

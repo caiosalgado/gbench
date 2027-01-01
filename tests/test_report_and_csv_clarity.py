@@ -105,6 +105,47 @@ def test_asr_category_accuracy_and_score_cell_preserve_lower_is_better_polarity(
     assert en_row["Correct"] == "-"
 
 
+def test_csv_scalar_category_inherits_metric_without_suite_counts(tmp_path):
+    result = {
+        "eval_name": "local_asr", "metric": "wer", "higher_is_better": False,
+        "total_questions": 20, "accuracy": 15.0, "category_accuracy": {"short": 7.5},
+    }
+    path = cli._save_eval_summary_csv(tmp_path, [result], [], [], {})
+    with path.open(encoding="utf-8") as f:
+        overall, short = csv.DictReader(f)
+    assert overall["Questions"] == "20"
+    assert short["Accuracy (%)"] == "7.50"
+    assert short["Metric"] == "wer (lower=better)"
+    assert short["Questions"] == short["Effective N"] == short["Correct"] == "-"
+
+
+def test_csv_boolean_category_is_not_a_numeric_score(tmp_path):
+    result = {"eval_name": "local", "category_accuracy": {"a": True, "b": False}}
+    path = cli._save_eval_summary_csv(tmp_path, [result], [], [], {})
+    with path.open(encoding="utf-8") as f:
+        _, a, b = csv.DictReader(f)
+    assert a["Accuracy (%)"] == b["Accuracy (%)"] == "-"
+
+
+def test_summary_mixes_scalar_and_counted_categories(capsys, tmp_path, monkeypatch):
+    from gbench.runners.eval_suites import CUSTOM_PILLARS
+
+    monkeypatch.setitem(CUSTOM_PILLARS, "local_suite", "Local")
+    results = [{
+        "benchmark_type": "eval", "eval_name": name, "model_short": "m",
+        "format": "remote-endpoint", "status": "success", "total_questions": 8,
+        "correct_answers": 2, "accuracy": 25.0,
+        "category_accuracy": {
+            "score_only": 0.0,
+            "counted": {"total": 4, "correct": 2, "accuracy": 50.0},
+        },
+    } for name in ("mmlu", "local_suite")]
+    cli.print_results_summary(results, BenchmarkConfig(results_dir=str(tmp_path)))
+    lines = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
+    assert lines.count("- score_only - - 0.00%") == 2
+    assert lines.count("- counted 4 2 50.00%") == 2
+
+
 def test_librispeech_category_accuracy_uses_wer_not_exact_match(monkeypatch):
     monkeypatch.setattr(librispeech_asr, "probe_audio_capability", lambda *a, **kw: (True, ""))
     monkeypatch.setattr(

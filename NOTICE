@@ -316,7 +316,7 @@ Apache License 2.0 (license text: LICENSE)
     (huggingface.co/datasets/stabletoolbench/baselines data_baselines.zip at
     ea70398f, Apache-2.0) are downloaded at run time, not shipped.
 
-* gbench/third_party/eval_suites/loft_scifact.py
+* gbench/third_party/eval_suites/loft_scifact.py and loft_retrieval.py
     Prompt constants and the prompt registry build from
     github.com/google-deepmind/loft at commit 219f68e. Google LLC.
 

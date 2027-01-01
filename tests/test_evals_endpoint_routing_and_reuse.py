@@ -284,6 +284,22 @@ def test_every_result_records_the_served_id_and_how_it_was_chosen(tmp_path, serv
         assert r["model_name"] == "m"
 
 
+def test_suite_log_handles_scalar_categories_and_respects_metric_polarity(tmp_path):
+    def suite(**kw):
+        return {**_ok(**kw), "metric": "wer", "higher_is_better": False,
+                "category_accuracy": {"short": 0.0, "long": 12.5,
+                                      "counted": {"total": 2, "correct": 1, "accuracy": 50.0}}}
+
+    config = _cfg(tmp_path, local_endpoint="http://127.0.0.1:1/v1")
+    with mock.patch.object(E.logger, "info") as log:
+        _run(config, {"gsm8k": suite}, listing=[{"id": "org/m"}])
+    lines = [" ".join(line.split()) for call in log.call_args_list
+             for line in str(call.args[0]).splitlines()]
+    assert "short -/- (0.00%)" in lines
+    assert "long -/- (12.50%)" in lines
+    assert "counted -/2 (50.00%)" in lines
+
+
 def test_the_local_endpoint_is_used_and_no_server_is_started(tmp_path, served):
     ep = served(_listing("org/m", windows={"org/m": 16384}))
     config = _cfg(tmp_path, local_endpoint=ep.url + "/v1")

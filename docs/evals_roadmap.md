@@ -112,66 +112,24 @@ timeout/cleanup.
 
 ## 3. Roadmap (prioritized)
 
-### #1: `lmarena_web_agent`, to become WebArena (status: planned; effort: XL)
+### #1: `webarena_verified`: WebArena on its audited task set (status: implemented, named-only; see `docs/evals/webarena_verified.md`)
 
-**What it should measure.** Canonical WebArena (`web-arena-x/webarena`): 812 tasks in which
-an agent drives a real Chromium browser (Playwright, `observation_type="accessibility_tree"`, the CoT
-id+actree agent `p_cot_id_actree_2s`) across self-hosted websites and is scored by programmatic
-per-task evaluators. The suite is *misnamed*: it is WebArena, not the LMArena human-preference arena.
+**What it measures.** An agent drives a real Chromium browser through 812 tasks on six self-hosted
+websites. The suite uses WebArena-Verified (`ServiceNow/webarena-verified`), in which every task,
+reference answer and evaluator of WebArena (`web-arena-x/webarena`) was reviewed.
 
-**Current state.** Removed a fabricated number (keyword overlap between a text "plan" and a
-checklist, over the wrong dataset `WPRM/annotated_webarena_checklist`, never opening a browser). The
-suite is now deregistered (roadmap-only): it is not in the registry, so `--evals all` never runs
-it and `--evals lmarena_web_agent` exits with an error pointing here (`ROADMAP_SUITES` in
-`gbench/runners/eval_suites/base.py`). WebArena will be (re)introduced as a runnable suite (name
-TBD, see Open decisions) when the canonical harness lands.
+**Decisions.** (a) Name: `webarena_verified`. The old name `lmarena_web_agent` resolves to it with a
+warning. (b) Denominator: all 812 tasks, or an honest subset by site (`GBENCH_WEBARENA_SITES`). (c)
+Judge: none. The audited version replaced WebArena's `fuzzy_match` and `ua_match` judges by
+deterministic checks. (d) Agent: AgentLab's GenericAgent on BrowserGym, ServiceNow's own scaffold
+for this benchmark.
 
-**Sites & ports** (all self-hosted): OneStopShop shopping (Magento, `:7770`), shopping-admin CMS
-(`:7780/admin`), Postmill reddit (`:9999`), GitLab (`:8023`), OpenStreetMap map + tile/routing
-backend (`:3000`), Wikipedia (kiwix `.zim`, `:8888`), a Flask homepage (`:4399`).
+**Reset.** Each run starts new containers of the sites and removes them at the end, so no run sees
+what another one changed. The map's databases stay in their Docker volumes, and its tasks only read
+them. Within a run, BrowserGym's order of the tasks applies.
 
-**Scoring** (`evaluation_harness/evaluators.py`): deterministic-dominant, `URLEvaluator`
-(`url_match`), `HTMLContentEvaluator` (`program_html`), `StringEvaluator` (`exact_match` /
-`must_include`, a substring check, *not* an LLM call). A minority use an LLM:
-`StringEvaluator.fuzzy_match` (which calls `llm_fuzzy_match`) and the unachievable-task `ua_match` (`llm_ua_match`)
-(upstream `gpt-4-1106-preview` @ temp 0).
-
-**Buildable path** (mirror wildclawbench). `gbench/docker/lmarena_web_agent.Dockerfile` bakes a pinned
-webarena checkout + Playwright (`playwright install --with-deps chromium`) in the *orchestrator*. The
-runner `docker run --network host -v /var/run/docker.sock:...`; the orchestrator exports the
-`SHOPPING/REDDIT/GITLAB/...` env pointing at the operator-provisioned sibling site containers, runs
-`browser_env/auto_login.py` to mint `.auth` cookies, invokes `run.py --provider openai --model
-<served> --temperature ...` over `--test_start_idx/--test_end_idx`, and reads the per-task
-programmatic scores into the success rate. Model-under-test wired by pointing the legacy `openai` module at
-gBench `/v1` (`openai.api_base`/`OPENAI_API_BASE`). Judge separation is mandatory: the agent and
-the fuzzy/ua judge share the legacy `openai` module global, so the fuzzy judge must be
-monkeypatched onto the gBench Gemini cascade (upstream `gpt-4-1106-preview` prompts verbatim); else
-the model-under-test grades itself.
-
-**External prerequisites (`infra_required`).** The site Docker images are un-bakeable and huge:
-`shopping_final`, `shopping_admin_final`, `postmill-populated`, `gitlab-populated` (each multi-GB),
-the Wikipedia `.zim` (tens of GB), and especially the map backend (~180 GB); upstream's own
-recommended host is a 1 TB AMI. gBench must not pull or bake these; the operator loads them,
-exposes the ports, and sets the site URL env vars. `GEMINI_API_KEY` is required only when the selected
-task set includes fuzzy/ua tasks.
-
-**In-sandbox feasibility.** A *partial deterministic* smoke is possible: `docker load` the two small
-sites (shopping + reddit), run a handful of `url_match`/`program_html` tasks (which need no judge)
-with Playwright in the orchestrator against the served model; this exercises the full spine (site
-container + accessibility-tree agent loop + programmatic evaluator + model wiring). The full 812
-(GitLab + Wikipedia + the ~180 GB map + the fuzzy-judge subset) is not reproducible without the ~1 TB
-host, and WebArena is stateful: sites must be reset between task batches or scores silently
-corrupt.
-
-**Open decisions.** (a) Rename the suite to `webarena` vs keep `lmarena_web_agent` for continuity.
-(b) Full-812 (requires the 1 TB host + stateful reset) vs an honest deterministic site-subset
-denominator. (c) Judge: reuse the Gemini cascade for the fuzzy/ua subset (leaderboard_comparable
-False) vs a deterministic-only task subset (no judge, no GEMINI). (d) Agent scaffold: canonical
-`run.py` CoT accessibility-tree agent (leaderboard-shaped) vs BrowserGym/AgentLab.
-
-**Risks.** Un-bakeable/huge stateful sites; statefulness/reset correctness (a "ran but wrong number"
-trap); legacy `openai<1.0` agent/judge self-grading contamination; hardcoded URLs + `.auth` cookies
-fragile to host/port drift; map-backend build time (60-90 min).
+**Why it stays out of `--evals all` (host requirements).** The operator pulls the site images (34 GB)
+and, for the map and Wikipedia, about 160 GB of data.
 
 ### #2: `swe_lancer`, run on a disposable Docker host (status: implemented; registered, not in `--evals all`; effort: S, infra only)
 
