@@ -32,9 +32,10 @@ affected by either.
 """
 
 import logging
+import re
 from typing import Any, Dict, List, Optional, Tuple
 from .base import apply_shard, finalize_shard_fields, run_eval_suite
-from .extraction_common import final_number
+from .extraction_common import anchored_span, boxed_values, final_number
 from .metrics import record_budget_cutoffs
 from .limit_plan import base_attempts, eval_limit_plan
 from .sampling import stratified_sample, presharded_for_base
@@ -106,20 +107,70 @@ def _load_amc_aime_samples(
     return samples
 
 
+#: A calculation of plain numbers up to its "=": digits, operators, brackets and LaTeX
+#: commands. A word, a variable, a comma or the end of a sentence ends it, so
+#: "204, since x = 3" and "96. 2^5 = 32" hold none.
+_CALCULATION_RE = re.compile(
+    r"(?:\\(?!q?quad)[a-zA-Z]+|\\[,;:! ]|[\d\s+\-*/^!(){}\[\]$]|\.(?=\d))*=")
+#: Two numbers with no operator between them: "5 $2 + 2 = 4$" is an answer and a remark.
+_TWO_NUMBERS_RE = re.compile(r"\d[!)}\]$]*\s[\s$({\[]*\d")
+#: One number standing alone: what follows does not go on calculating with it.
+_LONE_NUMBER_RE = re.compile(
+    r"(?:\\[a-zA-Z]+(?=[\s{])|[\s{$*])*(-?\d+(?:\.\d+)?)"
+    r"(?![\d^!]|\.\d|\s*[+\-*/]\s*[\d(\\]|\s*\\(?:cdot|times|div|frac|dfrac|binom|sqrt)\b)")
+
+
+def _calculated_number(answer: str) -> Optional[str]:
+    """The result of an answer written as a calculation ("120 + 84 = 204"), or None.
+
+    It is the first number standing alone behind an "=" of the equation that the answer's
+    first number opens. "204 = 120 + 84" has none, and the caller reads its first number. An
+    "=" inside a bracket that is still open is a remark: "5 (2 + 2 = 4)" has none either.
+    """
+    answer = re.sub(r"(?<=\d),(?=\d{3}(?!\d))|\*\*", "", answer)
+    first = re.search(r"-?\d", answer)
+    if first is None:
+        return None
+    step = _CALCULATION_RE.match(answer, first.start())
+    while step:
+        text = step.group()
+        if _TWO_NUMBERS_RE.search(text) or any(
+                text.count(opened) > text.count(closed) for opened, closed in ("()", "{}", "[]")):
+            return None
+        number = _LONE_NUMBER_RE.match(answer, step.end())
+        if number:
+            return number.group(1)
+        step = _CALCULATION_RE.match(answer, step.end())
+    return None
+
+
+def _stated_number(response_text: str) -> Optional[str]:
+    """The number the reply states: the shared `final_number`, except that a boxed or anchored
+    answer written as a calculation counts with its result, not with its first number, and
+    LaTeX thousands (`1{,}024`, `1,\\!024`) are one number."""
+    response_text = re.sub(r"\{,\}|,\\!", ",", response_text)
+    for boxed in reversed(boxed_values(response_text)):
+        if re.search(r"\d", boxed):
+            return _calculated_number(boxed) or final_number(response_text)
+    return (_calculated_number(anchored_span(response_text) or "")
+            or final_number(response_text))
+
+
 def _eval_amc_aime(response_text: str, gold_answer: str) -> bool:
     """Check the model's stated number against the gold AMC/AIME answer.
 
     Shared extraction: \\boxed{} and every answer anchor are honoured before
     the last-number fallback, so a boxed answer is no longer skipped in favour of whatever
-    number happened to appear last in the working.
+    number happened to appear last in the working. Every gold is an integer and the two are
+    compared as they are: 37.5 is not 37, 204.0 is 204.
     """
     if not response_text:
         return False
-    pred = final_number(response_text)
+    pred = _stated_number(response_text)
     if pred is None:
         return False
     try:
-        return int(float(pred)) == int(float(gold_answer))
+        return float(pred) == float(gold_answer)
     except ValueError:
         return pred.strip().lower() == str(gold_answer).strip().lower()
 

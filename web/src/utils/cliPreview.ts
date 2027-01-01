@@ -661,6 +661,7 @@ export function clientSideSpecWarnings(
       'arc_easy',
       'boolq',
       'hellaswag',
+      'lambada_openai',
       'long_context_ppl',
       'mmlu',
       'paloma',

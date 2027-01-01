@@ -1,7 +1,7 @@
 {
-  "synced": "2026-12-23",
-  "upstream": "huggingface.co/datasets/lmms-lab/MMAU",
-  "revision": "bd09999670e77f5452c23a09435ee437bd0e1406",
-  "dataset": "lmms-lab/MMAU (test_mini split, speech/sound/music tasks)",
-  "method": "multiple-choice audio reasoning over base.run_eval_suite using input_audio WAV parts and deterministic option-letter / text exact match accuracy (%) (option letters are read by option_letters; the per-task breakdown is filtered by is_scored)"
+  "synced": "2026-12-30",
+  "upstream": "huggingface.co/datasets/gamma-lab-umd/MMAU-test-mini",
+  "revision": "ccd9696c0111ea7060827598f310558df0b71b0a",
+  "dataset": "gamma-lab-umd/MMAU-test-mini (MMAU-v05.15.25, speech/sound/music tasks)",
+  "method": "multiple-choice audio reasoning over base.run_eval_suite using input_audio WAV parts and deterministic option-letter / text exact match accuracy (%) (option letters are read by option_letters and count by the option's text; the per-task breakdown is filtered by is_scored)"
 }

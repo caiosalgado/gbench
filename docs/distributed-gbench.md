@@ -212,28 +212,31 @@ gBench commit; otherwise it writes its own `<timestamp>` directory too (`results
   `--results-dir/merged-<timestamp>/`: the suite's own `merge_shards` when its headline is a
   corpus or macro metric, or its fields need recomputing (`acebench`, `agent_dojo`,
   `agents_last_exam`, `aider_polyglot`, `amc_aime`, `arc_agi`, `arc_agi_2`, `bbeh`, `bbq`,
-  `bfcl_v4_agentic`, `browsecomp`, `causalbench`, `chartography`, `coco_caption`, `codeforces`,
-  `complex_constraints`, `complexfuncbench`, `cruxeval`, `cybergym`, `deepswe`, `docvqa`,
-  `facts_grounding`, `fortress`, `gaia2`, `gdpval`, `gpqa`, `gpqa_diamond`, `graphwalks`,
-  `healthbench`, `i18n_translate`, `infographicvqa`, `injecagent`, `lab_bench`, `lcb`, `livebench`,
-  `mmlu`, `mmlu_redux`, `mmmu_pro`, `mobilegym`, `mobilegym_pp`, `mrcr`, `multipl_e`,
-  `nexusraven_api_eval`, `omnidocbench`, `perception_test`, `programbench`, `scicode`,
-  `seal_tools`, `simpleqa`, `simpleqa_verified`, `skillsbench`, `swe_atlas_qna`, `sycophancy_eval`,
-  `tau2`, `tau3`, `terminal_bench`, `terminal_bench_4`, `terminal_bench_science`, `textvqa`,
-  `toolbench`, `ui_control_osworld`, `vlsbench`, `wildclawbench`, and the `pt` suites `bbh`,
-  `long_context_ppl`, `paloma`, `truthfulqa_mc` and `wikitext`, whose bits per byte, perplexities,
-  macro means and MC2 are recomputed from the merged traces, never averaged over shards: a suite
-  that makes its score in a last step of its run (an F1, a mean ANLS, the better of two prompts)
-  repeats that step over the merged traces (`merge.merge_and_finish`) and refuses a shard whose own
-  score the step does not give (another gBench version wrote it), `lcb` recomputes every
-  LiveCodeBench field from the stored verdicts,
+  `beam_128k`, `bfcl_v4_agentic`, `browsecomp`, `bundled_detection`, `calendar_clarification`,
+  `causalbench`, `chartography`,
+  `coco_caption`, `codeforces`, `complex_constraints`, `complexfuncbench`, `cruxeval`, `cybergym`,
+  `deepswe`, `docvqa`, `facts_grounding`, `fleurs_asr`, `fortress`, `gaia2`, `gdpval`, `gpqa`,
+  `gpqa_diamond`, `graphwalks`, `healthbench`, `i18n_translate`, `infographicvqa`, `injecagent`,
+  `lab_bench`, `lcb`, `librispeech_asr`, `livebench`, `mathvision`, `mmau`, `mmlu`, `mmlu_redux`,
+  `mmmu_pro`, `mobilegym`, `mobilegym_pp`, `mrcr`, `mtob`, `multipl_e`, `nexusraven_api_eval`,
+  `omnidocbench`, `perception_test`, `programbench`, `ruler`, `scicode`, `seal_tools`, `simpleqa`,
+  `simpleqa_verified`, `skillsbench`, `spoken_squad`, `strongreject`, `swe_atlas_qna`,
+  `sycophancy_eval`, `tau2`, `tau3`, `terminal_bench`, `terminal_bench_4`,
+  `terminal_bench_science`, `textvqa`, `toolbench`, `ui_control_osworld`, `vlsbench`,
+  `wildclawbench`, and the `pt` suites `bbh`, `long_context_ppl`, `paloma`, `truthfulqa_mc` and
+  `wikitext`, whose bits per byte, perplexities, macro means and MC2 are recomputed from the merged
+  traces, never averaged over shards: a suite that makes its score in a last step of its run (an
+  F1, a mean ANLS, the better of two prompts) repeats that step over the merged traces
+  (`merge.merge_and_finish`) and refuses a shard whose own score the step does not give (another
+  gBench version wrote it), `lcb` recomputes every LiveCodeBench field from the stored verdicts,
   `codeforces` its coverage and `amc_aime` its components; `livebench` refuses a question found
   in two shards, as the generic merge does; `gaia2` and `ui_control_osworld` keep each shard's
   draw as `selection_by_shard`),
   else the traces re-counted (every shard's traces kept, an item being its `sample_key` at its
   `global_idx`: rows with identical content stay apart, and an item found in two shards is
   refused, since the shards then overlap; accuracy, categories and @k recomputed). A suite
-  without `merge_shards` whose traces cannot be re-counted into its headline (no traces, no
+  without `merge_shards` that saved fewer traces than `total_questions` (even if its accuracy
+  still matches), or whose traces cannot be re-counted into its headline (no traces, no
   `sample_key`, a headline that is not correct over scored, as for `mcp_bench`, or one withheld
   although replies were scored) is refused, and so is a suite whose own merge fails. The merged
   result drops the shard reason when the union is the full set and keeps every other
@@ -248,6 +251,11 @@ gBench commit; otherwise it writes its own `<timestamp>` directory too (`results
   each shard's value. Every suite is checked and merged before anything is written: a refusal
   writes nothing, `--merge ... --dry-run` checks and merges and writes nothing, and each merge
   writes a new `merged-<timestamp>` directory of its own.
+
+When the same suite runs with several models or formats, its entry under `suites` in
+`metadata.json` contains a `configurations` list. Each entry names `model_short`, `format`
+and the source `files` (in shard order, with `shards` for a sharded run). With one
+configuration the entry stays a source path for a join or `shards` and `files` for a merge.
 
 ---
 

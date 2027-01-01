@@ -247,6 +247,17 @@ def run_fleurs_asr(
         temperature=kwargs.get("temperature"),
     )
     res["eval_limit_plan"] = eval_plan
+    flag_audio_cap(res)
+    return _finish(res)
+
+
+def _finish(res: Dict[str, Any]) -> Dict[str, Any]:
+    """Compute FLEURS macro WER/CER headline, per-language scores, and comparability reasons.
+
+    Shared by single runs and `merge_shards` (via `merge.merge_and_finish`) so N merged
+    shards produce the same result as one unsharded run.
+    """
+    from .base import add_comparability_reason, finalize_shard_fields
 
     by_lang: Dict[str, Tuple[List[str], List[str]]] = {}
     for t in res.get("sample_traces") or []:
@@ -287,20 +298,27 @@ def run_fleurs_asr(
     res["metric"] = "wer_cer_pct"
     res["headline_metrics"] = headline
     res["category_accuracy"] = cat_acc
-    from .base import add_comparability_reason, get_run_knob
 
-    res.setdefault("leaderboard_comparable", True)
+    # flag_audio_cap's reason stays: a merge may run where the variable is not set
+    capped = [r for r in str(res.get("leaderboard_comparable_reason")).split("; ")
+              if r.startswith("audio clips capped at ")]
+    res["leaderboard_comparable"] = not capped
+    res["leaderboard_comparable_reason"] = "; ".join(capped) or None
     if len(cat_acc) < 102:
         add_comparability_reason(
             res,
             f"language subset ({len(cat_acc)} of 102 FLEURS languages)",
         )
+    limit = (res.get("eval_limit_plan") or {}).get("limit")
     if limit:
         add_comparability_reason(res, f"subset run (--eval-limit {limit})")
-    shard = kwargs.get("shard") or get_run_knob("shard")
-    if shard:
-        add_comparability_reason(res, f"sharded run (--shard {shard})")
-    flag_audio_cap(res)
     if res.get("status") != "success":
         add_comparability_reason(res, f"status={res.get('status')}")
-    return res
+    return finalize_shard_fields(res)
+
+
+def merge_shards(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """gbench --merge: recompute macro WER/CER over the union of shard traces."""
+    from ...merge import merge_and_finish
+
+    return merge_and_finish("fleurs_asr", results, _finish)

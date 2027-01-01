@@ -143,6 +143,39 @@ def test_malformed_nested_summary_and_metadata_are_safe(tmp_path):
     assert summary["conditions"] == []
 
 
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"gbench": "unknown"},
+        {"conditions": [{"scaffold": "unknown"}]},
+        {"conditions": [{"subject": ["unknown"]}]},
+    ],
+)
+def test_bad_provenance_does_not_hide_valid_results(tmp_path, metadata):
+    _write_run(tmp_path, "mixed", [_eval("gsm8k", 71.0)], **metadata)
+    summary = Results(tmp_path).get_run_summary("mixed")
+    assert summary["gbench_dirty"] is None
+    [record] = summary["records"]
+    assert record["config"]["eval_name"] == "gsm8k"
+
+
+def test_run_summary_and_comparison_agree_on_flat_condition_ids(tmp_path):
+    condition = {
+        "pillar": "serving",
+        "scaffold_id": "sc_9",
+        "subject_id": "sb_9",
+    }
+    record = {"benchmark_type": "serving", "batch_size": 1}
+    for name in ("a", "b"):
+        _write_run(tmp_path, name, [record], conditions=[condition])
+    runs = Results(tmp_path)
+    [actual] = runs.get_run_summary("a")["conditions"]
+    assert runs.compare_runs(["a", "b"])["scaffold_ids"] == [
+        actual["scaffold_id"]
+    ]
+    assert actual["subject_id"] == "sb_9"
+
+
 def test_malformed_specdec_entries_do_not_hide_other_records(tmp_path):
     malformed = {
         "benchmark_type": "specdec",
@@ -376,3 +409,14 @@ def test_compare_reads_the_results_index_once(results, monkeypatch):
 def test_a_comparison_needs_two_different_runs(results, run_ids):
     with pytest.raises(ValueError, match="two or more different"):
         results.compare_runs(run_ids)
+
+
+def test_filtered_comparison_checks_uncovered_suites(tmp_path):
+    uncovered = _eval("gpqa", 60.0)
+    del uncovered["scaffold_id"]
+    for rid in ("a", "b"):
+        _write_run(tmp_path, rid, [_eval("gsm8k", 72.0), uncovered])
+    result = Results(tmp_path).compare_runs(["a", "b"], name="gsm8k")
+    assert len(result["rows"]) == 1
+    assert result["comparable"] is False
+    assert "missing_scaffold_id" in result["divergences"]

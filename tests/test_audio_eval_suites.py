@@ -19,6 +19,7 @@ import base64
 import importlib
 import io
 import json
+import sys
 import threading
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +32,7 @@ from gbench.runners.eval_suites import SUITES
 from gbench.runners.eval_suites.audio_common import (
     CER_LANGUAGES,
     TARGET_SAMPLE_RATE,
+    AudioPrerequisiteError,
     audio_input_part,
     corpus_cer_pct,
     corpus_wer_pct,
@@ -83,6 +85,26 @@ def test_audio_encoding_resample_mono_and_cap():
     assert part["type"] == "input_audio"
     assert part["input_audio"]["format"] == "wav"
     assert len(part["input_audio"]["data"]) > 20
+
+
+@pytest.mark.parametrize("sr", [48000, 44100, 32000, 24000])
+def test_resampling_leaves_no_echo_of_the_high_tones(sr):
+    t = np.arange(sr) / sr
+    clip = 0.25 * np.sin(2 * np.pi * 1000 * t) + 0.25 * np.sin(2 * np.pi * 10000 * t)
+    wav = encode_audio_to_wav_b64({"array": clip.astype(np.float32), "sampling_rate": sr})
+    with wave.open(io.BytesIO(base64.b64decode(wav)), "rb") as wf:
+        assert (wf.getframerate(), wf.getnframes()) == (16000, 16000)
+        samples = np.frombuffer(wf.readframes(16000), dtype=np.int16) / 32767
+    spectrum = np.abs(np.fft.rfft(samples)) / 8000  # entry k is the amplitude at k Hz
+    assert spectrum[1000] == pytest.approx(0.25, rel=0.02)
+    # 16 kHz can't hold the 10 kHz tone. Without a low-pass filter it sounds at 16 - 10 = 6 kHz.
+    assert spectrum[6000] < 0.001
+
+
+def test_resampling_without_scipy_is_a_missing_prerequisite(monkeypatch):
+    monkeypatch.setitem(sys.modules, "scipy.signal", None)
+    with pytest.raises(AudioPrerequisiteError, match="requires `scipy`"):
+        encode_audio_to_wav_b64({"array": np.zeros(480), "sampling_rate": 48000})
 
 
 def test_wer_cer_and_squad_scoring_math():
@@ -156,7 +178,7 @@ def test_audio_meta_target_named_only_and_license_guards():
         exclude_undeclared=True,
     )
     filtered = resolve_eval_names(cfg, discover=False)
-    assert set(filtered) == {"librispeech_asr", "fleurs_asr"}
+    assert set(filtered) == {"librispeech_asr", "fleurs_asr", "mmau"}
 
 
 def _start_stub_audio_server(reject_audio: bool, reply_fn):
@@ -367,20 +389,21 @@ def test_audio_loaders_sampling_sharding_and_fleurs_cmn(monkeypatch):
                 [{"id": f"{files}_{i}", "raw_transcription": f"hello {i}", "audio": fake_audio} for i in range(3)],
                 ["id", "raw_transcription", "audio"],
             )
-        if dataset_id == "lmms-lab/MMAU":
+        if dataset_id == "gamma-lab-umd/MMAU-test-mini":
             return FakeDS(
                 [
                     {
-                        "id": f"m_{i}",
-                        "task": ["sound", "music", "speech"][i % 3],
-                        "question": f"What is {i}?",
-                        "choices": ["A1", "B2"],
-                        "answer": "A1",
-                        "audio": fake_audio,
+                        "context": fake_audio,
+                        "instruction": f"What is {i}?",
+                        "choices": ["(A) A1", "(B) B2", "(C) A1"],
+                        "answer": "(A) A1",
+                        "other_attributes": json.dumps(
+                            {"id": f"m_{i}", "task": ["sound", "music", "speech"][i % 3]}
+                        ),
                     }
                     for i in range(6)
                 ],
-                ["id", "task", "question", "choices", "answer", "audio"],
+                ["context", "instruction", "choices", "answer", "other_attributes"],
             )
         if dataset_id == "AudioLLMs/spoken_squad_test":
             return FakeDS(
@@ -411,6 +434,11 @@ def test_audio_loaders_sampling_sharding_and_fleurs_cmn(monkeypatch):
 
     mmau_samples = _load_mmau_samples(limit=3)
     assert len(mmau_samples) == 3
+    messages, gold, _ = mmau_samples[0]
+    assert "Options:\nA. A1\nB. B2\nC. A1\n" in messages[0]["content"][1]["text"]
+    assert gold == {"letter": "A", "answer": "A1", "choices": ["A1", "B2", "A1"]}
+    # The right option is there twice, as in 16 of MMAU's questions.
+    assert [score_mmau_response(letter, gold) for letter in "ABC"] == [True, False, True]
 
     sq_samples = _load_spoken_squad_samples(limit=3)
     assert len(sq_samples) == 3

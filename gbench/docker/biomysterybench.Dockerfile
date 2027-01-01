@@ -16,7 +16,7 @@ ARG UBUNTU_SNAPSHOT=20260925T120000Z
 ARG BIOMYSTERYBENCH_REF=b5a889c4757214ec9a6ade876b734f920a7799db
 
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
-    && sed -i -E "s#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
+    && sed -i -E "s#^URIs: http://((archive|security)\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
     && test "$(grep -c "snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/" /etc/apt/sources.list.d/ubuntu.sources)" = 2 \
     && apt-get update && apt-get install -y --no-install-recommends --allow-downgrades \
         ca-certificates python3 python3-venv python3-pip unzip gzip bzip2 xz-utils \

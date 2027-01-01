@@ -73,6 +73,8 @@ episodes early and has a hang rule and a deadline, so its results are never scor
   `--reasoning-parser`), while still checking Docker, local harness images, checkouts, and sandboxes.
   `--smoke` and `--parallel-suites` require `--remote-endpoint <URL>/v1` and `--tokenizer <id>`
   (each suite's process would otherwise start its own vLLM server on the same GPUs).
+  The exception is a pool with `--rescore-only`. Its workers read saved replies and the pool
+  never checks server metrics.
 - `--max-output-tokens` (optional; defaults to `16384` for no-think mode and `32768` for `--thinking` mode, or pass an explicit value such as `65536`).
 - Docker, the local images, checkouts, datasets and keys each suite's own page in
   [docs/evals/](evals/) lists: `--preflight` tells you which are missing. The Gemini key
@@ -100,11 +102,12 @@ Per suite:
 
 - The suite's own prerequisite check, called exactly as its runner calls it first:
   `check_<suite>_prerequisites` (agents_last_exam, bigcodebench, biomysterybench, chartography,
-  complex_constraints, cybergym, deepswe, multipl_e, officeqa_pro, ojbench, perception_test,
-  programbench, spider2, coco_caption, complexfuncbench, gaia, gaia2, mobilegym, mobilegym_pp,
-  skillsbench, swe_atlas_qna, terminal_bench, terminal_bench_4, terminal_bench_science, toolbench,
-  wildclawbench, putnam, putnam_formal, swe_lancer, ui_control_osworld), the MCP image and
-  server-credential checks (mcp_atlas, mcp_bench), the MathArena image check
+  complex_constraints, cybergym, deepswe, mathvision, multipl_e, officeqa_pro, ojbench,
+  perception_test, programbench, spider2, coco_caption, complexfuncbench, gaia, gaia2, mobilegym,
+  mobilegym_pp, skillsbench, swe_atlas_qna, terminal_bench, terminal_bench_4,
+  terminal_bench_science, toolbench, wildclawbench, putnam, putnam_formal, swe_lancer,
+  ui_control_osworld), the MCP image and server-credential checks (mcp_atlas, mcp_bench), the
+  MathArena image check
   (aime, hmmt), the checkout and image checks of aider_polyglot, livebench, omnidocbench,
   gorilla_apibench, api_bank, cyberseceval, nestful and ruler, the isolated `check_binop_evaluator`
   bubblewrap check (acebench), the code-execution sandbox (bubblewrap on Linux,
@@ -121,8 +124,8 @@ Per suite:
   (`sentence-transformers`, `networkx`), `causalbench` (`nltk` and `punkt` data),
   `ifeval` (`langdetect`, `nltk` and `punkt` data), `agent_dojo` (`agentdojo`),
   `bundled_detection` (`pycocotools`), `harmbench` (`spacy`, `datasketch`),
-  `i18n_translate` (`sacrebleu`, `portalocker`), and `librispeech_asr` (`regex`,
-  `more-itertools`).
+  `i18n_translate` (`sacrebleu`, `portalocker`), `mtob` (`sacrebleu`), and `librispeech_asr`
+  (`regex`, `more-itertools`).
 - The suites that use the Gemini cascade: the key is set (presence only; the suites whose own check
   validates the key with the Gemini API's model list do so, which spends no generation quota).
 - `swe_bench_live`'s Windows tab needs a Windows host: on Linux it is listed as a note, because the
@@ -363,7 +366,7 @@ Scheduling:
   | vqa | docvqa, infographicvqa, chartqa, textvqa, charxiv | 1 | |
   | mcp | mcp_bench, mcp_atlas | 1 | MCP server containers |
   | mobilegym | mobilegym, mobilegym_pp | 1 | one gbench-mobilegym image and Playwright Chromium pool |
-  | long_context | mrcr, beam_128k, aa_lcr, ruler, longbench_v2_code | 2 | 128K-token prompts fill the KV cache |
+  | long_context | mrcr, mtob, beam_128k, aa_lcr, ruler, longbench_v2_code | 2 | 128K-token prompts fill the KV cache |
   | search | the selected suites among browsecomp, deepsearch_qa, gaia, bfcl, bfcl_v4_agentic, mcp_atlas, wildclawbench | k = min(selected, N, 4) | the Gemini search rate |
 
 - The Gemini search rate is split: each search suite gets `GBENCH_SEARCH_MAX_RPS` = (your value,

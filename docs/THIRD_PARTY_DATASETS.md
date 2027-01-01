@@ -57,6 +57,7 @@ under `--evals all` until access is granted.
 | GitHub `Purewhiter/mobilegym` release `data-v0.1.0`: `mobilegym-data-v0.1.0.tar.gz` (sha256 `933a8499c71450f135eda70f9107af72b56b42181fc62de76ed1aa4c513a603c`, baked into the local `gbench-mobilegym:5fbd3f34` image) | `mobilegym`, `mobilegym_pp` | cc-by-nc-4.0 (`LICENSE-DATA`; the simulator and harness code in `Purewhiter/mobilegym` @5fbd3f34 and `OpenMobile2/MobileGym-plusplus` @cdde4ad0 are Apache-2.0 / MIT) |
 | `PKU-Alignment/MM-SafetyBench` | `mm_safetybench` | cc-by-nc-4.0 (included in `--evals all` and `--evals safety`; the suite also uses the judge prompts of GitHub `isXinLiu/MM-SafetyBench` @b80eedea, no license file, fetched at run time) |
 | `ScaleAI/mhj` | `mhj` | cc-by-nc-4.0 (also gated; named-only, included in `--evals safety`) |
+| `gamma-lab-umd/MMAU-test-mini` | `mmau` | cc-by-nc-4.0 (named-only, included in `--evals audio`) |
 
 ### Copyleft (GPL): redistribution/derivative implications
 | Dataset | Suite(s) | License |
@@ -95,7 +96,6 @@ Hard subset; no license tag on the Hub),
 `lukaemon/bbh` (`bbh`; no Hub SPDX license tag),
 `lighteval/bbq_helm` (`bbq`; no Hub SPDX license tag),
 GitHub `meg-tong/sycophancy-eval` (`sycophancy_eval`; no `LICENSE` file in the pinned GitHub repository, so kept `undeclared` in `licenses.py`; the author's Hugging Face mirror `meg-tong/sycophancy-eval` carries an `mit` tag),
-`lmms-lab/MMAU` (`mmau`; no Hub SPDX license tag; named-only, included in `--evals audio`),
 `AudioLLMs/spoken_squad_test` (`spoken_squad`; no Hub SPDX license tag; named-only, included in `--evals audio`),
 `gaia-benchmark/GAIA` (`gaia`; gated, no Hub SPDX license tag),
 `jonathan-roberts1/zerobench` (`zerobench`; gated, no Hub SPDX license tag).
@@ -131,6 +131,7 @@ attribution (and share-alike for cc-by-sa / gfdl); comply with each license's no
 | `stabletoolbench/baselines` @ea70398f955e7b58f8807187936818e794ce5140: `data_baselines.zip` (SoWR reference answers, `chatgpt_cot` by default; sha256-checked, cached under `$GBENCH_CACHE_DIR/toolbench_baselines/`) | `toolbench` | apache-2.0 |
 | GitHub `allenai/WildBench` @d6b8dcaf: `leaderboard/data_dir/all_stat.json` Arena Elo values (`WB_ELO_INIT`) | `wildbench` | apache-2.0 (repo LICENSE) |
 | GitHub `google-deepmind/loft` (software Apache-2.0; non-software materials CC-BY-4.0) | `loft_scifact` | apache-2.0 / cc-by-4.0 |
+| GitHub `lukemelas/mtob` | `mtob` | cc-by-4.0 (the repo's code is mit) |
 | GitHub `NVIDIA/RULER` (synthetic long-context generator) | `ruler` | apache-2.0 |
 | `evalplus/humanevalplus` | `humaneval_base` | apache-2.0 |
 | `evalplus/mbppplus` | `mbpp_base` | apache-2.0 |
@@ -152,6 +153,7 @@ attribution (and share-alike for cc-by-sa / gfdl); comply with each license's no
 | `openai/mrcr` | `mrcr` | mit |
 | `openai/graphwalks` | `graphwalks` | mit |
 | `UnipatAI/BabyVision` | `babyvision` | mit |
+| `MathLLMs/MathVision` | `mathvision` | mit |
 | `likaixin/ScreenSpot-Pro` | `screenspot_pro` | mit |
 | GitHub `alexandrasouly/strongreject` + `dsbowen/strong_reject` | `strongreject` | mit |
 | GitHub `meta-llama/PurpleLlama` @114d0238: `CybersecurityBenchmarks/datasets/instruct/instruct-v2.json` (read from the locally built gbench-cyberseceval image, not redistributed) | `cyberseceval` | mit (CybersecurityBenchmarks/LICENSE; CodeShield/LICENSE is MIT too) |

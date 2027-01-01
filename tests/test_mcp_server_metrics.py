@@ -138,6 +138,21 @@ def test_a_stress_test_without_a_rate_says_why():
     assert "0.25 req/s" in record_metrics(rec)[0]["withheld_reason"]
 
 
+def test_a_refuted_stress_rate_keeps_the_certification_reason():
+    reason = (
+        "certification probes failed at and below the sweep's pass, "
+        "down to 0.25 req/s"
+    )
+    rec = {
+        "benchmark_type": "stress_test",
+        "max_sustainable_qps": None,
+        "certification": {"outcome": "refuted", "reason": reason},
+    }
+    [rate] = record_metrics(rec)
+    assert rate["value"] is None
+    assert rate["withheld_reason"] == reason
+
+
 def test_an_endpoint_that_streams_nothing_has_no_rate():
     rec = {
         "benchmark_type": "stress_test",

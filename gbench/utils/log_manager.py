@@ -499,7 +499,7 @@ class LogManager:
         self,
         model_name: str,
         format: str,
-        input_length: int,
+        input_length: int | str,
         output_length: int,
         batch_size: int,
     ) -> Path:

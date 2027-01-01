@@ -1268,7 +1268,9 @@ class SpecDecBenchmarkRunner:
         headers.update(endpoint_auth_headers())
 
         client_timeout = aiohttp.ClientTimeout(total=timeout_s)
-        async with aiohttp.ClientSession(timeout=client_timeout) as session:
+        # aiohttp allows 100 connections by default, which would cap a higher concurrency.
+        connector = aiohttp.TCPConnector(limit=max(1, concurrency) + 20)
+        async with aiohttp.ClientSession(timeout=client_timeout, connector=connector) as session:
             # Warmup (excluded from measured timing and /metrics deltas).
             warmup_count = min(max(0, warmup_requests), len(items))
             for idx in range(warmup_count):
@@ -1317,12 +1319,14 @@ class SpecDecBenchmarkRunner:
         overall.update(acceptance)
         overall.update(_prefix_cache_metrics(metrics_before, metrics_after))
 
+        # A category's time is its share of the run's wall time, by request time. Dividing by the
+        # requested concurrency instead overstates the speed when fewer conversations were running.
+        all_e2e_ms = sum(float(r.get("e2e_ms") or 0.0) for r in all_records)
         per_category: Dict[str, Dict[str, Any]] = {}
         for cat, cat_recs in sorted(by_category_records.items()):
-            cat_wall = sum(float(r.get("e2e_ms") or 0.0) for r in cat_recs) / 1000.0
-            per_category[cat] = _aggregate_turn_records(
-                cat_recs, max(cat_wall / max(1, concurrency), 1e-6)
-            )
+            cat_e2e_ms = sum(float(r.get("e2e_ms") or 0.0) for r in cat_recs)
+            share = cat_e2e_ms / all_e2e_ms if all_e2e_ms > 0 else 0.0
+            per_category[cat] = _aggregate_turn_records(cat_recs, wall_time_s * share)
 
         return {
             "overall": overall,

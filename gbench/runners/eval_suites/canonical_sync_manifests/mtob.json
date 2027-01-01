@@ -1,0 +1,8 @@
+{
+  "synced": "2026-12-30",
+  "upstream": "MTOB (arXiv 2309.16575, github.com/lukemelas/mtob, data CC BY 4.0); prompt of the Gemini 1.5 report (arXiv 2403.05530, section 12.16.13)",
+  "revision": "0f5c939dc4e7ba7b2092eb115811941b32325667",
+  "dataset": "dataset-encrypted-with-password-kalamang.zip: splits/test_examples_{ek,ke}.json (50 sentences each), splits/train_examples.json (375), resources/wordlist.json and the grammar book",
+  "checksum": "sha256:42db4e4cc5d478206ee01bf447bd3e3fa044b76fb6d83193fc46b05abbeba015",
+  "method": "one user message with the book (grammar_book_for_claude_long.txt, or grammar_book.txt with GBENCH_MTOB_BOOK=full), the word list of the direction and all 375 training sentences, without BIG-bench's canary; the whole reply is scored; sacreBLEU 2.6.0 corpus chrF with its default options per direction, headline = mean of both"
+}

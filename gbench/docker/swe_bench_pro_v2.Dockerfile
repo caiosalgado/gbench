@@ -33,7 +33,7 @@ ARG DOCKER_CLI_VERSION=5:29.8.1-1~ubuntu.24.04~noble
 ARG DOCKER_COMPOSE_VERSION=5.5.1-1~ubuntu.24.04~noble
 ARG DOCKER_BUILDX_VERSION=0.37.1-1~ubuntu.24.04~noble
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
-    && sed -i -E "s#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
+    && sed -i -E "s#^URIs: http://((archive|security)\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
     && test "$(grep -c "snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/" /etc/apt/sources.list.d/ubuntu.sources)" = 2 \
     && apt-get update && apt-get install -y --no-install-recommends --allow-downgrades \
         ca-certificates curl gnupg python3 python3-pip \

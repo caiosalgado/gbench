@@ -39,7 +39,7 @@ From those deltas and client-side SSE streaming timestamps, gBench reports:
 - **Mean acceptance length (`tau`)**: `1.0 + (accepted_tokens / num_drafts)`. An autoregressive baseline is `1.0`.
 - **Draft acceptance rate (%)**: `100 * accepted_tokens / draft_tokens`.
 - **Per-position acceptance decay (%)**: `100 * accepted_at_pos[p] / num_drafts` for each draft position `0 .. draft_length - 1`.
-- **Throughput and latency**: overall and per-category `output_tok_s`, `ttft_p50_ms`, `ttft_p95_ms`, `tpot_p50_ms`, `tpot_p95_ms`, `e2e_p50_ms`, and `e2e_p95_ms`.
+- **Throughput and latency**: overall and per-category `output_tok_s`, `ttft_p50_ms`, `ttft_p95_ms`, `tpot_p50_ms`, `tpot_p95_ms`, `e2e_p50_ms`, and `e2e_p95_ms`. A category's `output_tok_s` divides its tokens by its share of the run's wall time, in proportion to its requests' summed latency, so the categories' times add up to the run's and a single category equals the overall figure.
 - **Prefix cache (`prefix_cache_hits`, `prefix_cache_queries`, `prefix_cache_hit_rate_pct`)**: see below.
 - **Quality gate (optional)**: pass `--specdec-verify-golden` to run the Golden Set against the first `--draft-length` server in the sweep (requires `--tool-call-parser` on local runs; a failed Golden Set verdict exits 1).
 

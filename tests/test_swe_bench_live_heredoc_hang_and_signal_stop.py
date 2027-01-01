@@ -389,15 +389,19 @@ def test_a_signal_is_handed_to_the_suites_worker_thread_and_the_run_record_ends(
         done.set()
         return {}
 
-    def _kill():
+    # The worker can set started while Thread.start() is still reacquiring its
+    # internal lock. Deliver SIGTERM only once start() has returned on the main thread.
+    start = threading.Thread.start
+
+    def _start_then_signal(worker):
+        start(worker)
         assert started.wait(10)
-        os.kill(os.getpid(), signal.SIGTERM)
-    killer = threading.Thread(target=_kill)
+        signal.raise_signal(signal.SIGTERM)
+
+    monkeypatch.setattr(threading.Thread, "start", _start_then_signal)
     with pytest.raises(SystemExit) as exc:
         with cli._termination_handlers():
-            killer.start()
             E._run_with_timeout("swe_bench_live", _suite, {}, 3600, "m")
-    killer.join(10)
     assert exc.value.code == 128 + signal.SIGTERM
     assert process_groups.stop_requested() is None          # the run-wide record ended
     assert done.wait(30) and seen.get("stop") == signal.SIGTERM

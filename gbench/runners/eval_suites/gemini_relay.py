@@ -97,7 +97,7 @@ network_gateway(eval_name, network, docs_url=None) is the IPv4 gateway of a dock
 (`docker network inspect`), the address a container on it reaches the host at; on macOS, where
 docker runs in a virtual machine, it is host.docker.internal, and a relay given it listens on
 127.0.0.1 (swebench_common.container_host, listen_host). infra_required when docker cannot name a
-gateway. For the host network use "127.0.0.1".
+gateway. For the host network use container_host("127.0.0.1").
 
 search_tool honours GBENCH_GEMINI_RELAY_URL: with it set and every configured key a
 placeholder, its grounding requests go to <relay>/v1beta/models/<model>:generateContent.
@@ -338,7 +338,7 @@ class GeminiRelay:
             server = _Server((self._listen_host, self._port), _Handler)
         except OSError as exc:
             raise infra_required(self.eval_name, f"the Gemini relay could not listen on "
-                                 f"{self.bind_host}:{self._port or 'a free port'} "
+                                 f"{self._listen_host}:{self._port or 'a free port'} "
                                  f"({type(exc).__name__}: {exc.strerror or exc}).",
                                  self._docs_url) from exc
         server.relay = self

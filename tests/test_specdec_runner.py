@@ -15,6 +15,7 @@
 
 """Offline unit tests for the native speculative decoding and MTP benchmark."""
 
+import asyncio
 import json
 import threading
 import time
@@ -1271,7 +1272,7 @@ def test_prefix_cache_counters_are_each_points_own(tmp_path):
         assert [run["overall"][k] for k in _CACHE_FIELDS] == [
             hits, queries, round(100.0 * hits / queries, 3)]
     assert res["specdec_config"]["cache_salt_sent"] is True
-    assert "specdec_payload2" in res["methodology_version"]
+    assert "specdec_payload3" in res["methodology_version"]
 
 
 @pytest.mark.parametrize("metrics", ["no_prefix_cache", None])
@@ -1315,3 +1316,63 @@ def test_managed_baseline_and_specdec_points_are_isolated_too(tmp_path, monkeypa
         for overall in (run["overall"], run["baseline"]["overall"]):
             assert overall["prefix_cache_hits"] == 0
             assert overall["prefix_cache_queries"] > 0
+
+
+def _run_workload(categories, concurrency, reply):
+    """_execute_workload on one single-turn conversation per category, against a local stub that
+    calls reply(i) before it answers conversation i."""
+    from gbench.runners.specdec import SpecDecPromptItem
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            self.send_response(404)
+            self.end_headers()
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            reply(int(body["messages"][0]["content"]))
+            chunks = [{"choices": [{"delta": {"content": "Hi"}}]},
+                      {"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 16}}]
+            raw = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(raw.encode("utf-8"))
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        items = [SpecDecPromptItem(item_id=str(i), category=cat, turns=[str(i)])
+                 for i, cat in enumerate(categories)]
+        return asyncio.run(SpecDecBenchmarkRunner(BenchmarkConfig())._execute_workload(
+            f"http://127.0.0.1:{server.server_port}/v1", "m", items, concurrency=concurrency,
+            max_output_tokens=16, temperature=0.0, warmup_requests=0, timeout_s=60))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("conversations, concurrency", [(4, 1), (4, 4), (4, 64), (12, 8)])
+def test_the_only_category_is_as_fast_as_the_run(conversations, concurrency):
+    res = _run_workload(["coding"] * conversations, concurrency,
+                        lambda i: time.sleep(0.05 * (1 + i % 3)))
+    assert res["overall"]["total_output_tokens"] == 16 * conversations
+    assert res["per_category"]["coding"]["output_tok_s"] == pytest.approx(
+        res["overall"]["output_tok_s"], rel=1e-3)
+
+
+def test_category_times_add_up_to_the_run_and_keep_their_order():
+    res = _run_workload(["fast", "slow"] * 3, 64, lambda i: time.sleep(0.4 if i % 2 else 0.1))
+    fast, slow = res["per_category"]["fast"], res["per_category"]["slow"]
+    assert fast["wall_time_s"] + slow["wall_time_s"] == pytest.approx(
+        res["overall"]["wall_time_s"], abs=0.002)
+    assert fast["output_tok_s"] > res["overall"]["output_tok_s"] > slow["output_tok_s"]
+
+
+def test_more_than_100_streams_run_at_once():
+    everyone = threading.Barrier(110)       # no reply until all 110 requests have arrived
+    res = _run_workload(["coding"] * 110, 110, lambda i: everyone.wait(timeout=20))
+    assert res["overall"]["total_output_tokens"] == 16 * 110

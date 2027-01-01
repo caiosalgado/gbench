@@ -154,6 +154,14 @@ def _stress_rate(rec: Dict[str, Any]) -> Dict[str, Any]:
         out["withheld_reason"] = "the endpoint streamed no output tokens"
         return out
     if out["value"] is None:
+        cert = rec.get("certification")
+        if (
+            isinstance(cert, dict)
+            and cert.get("outcome") == "refuted"
+            and cert.get("reason")
+        ):
+            out["withheld_reason"] = str(cert["reason"])
+            return out
         floor = rec.get("below_measurable_floor")
         out["withheld_reason"] = (
             f"below the measurable floor ({floor} req/s)"

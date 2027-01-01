@@ -14,6 +14,10 @@
 # limitations under the License.
 """Tests for read-only gbench doctor diagnostics."""
 
+import sys
+
+import pytest
+
 from gbench import doctor
 
 
@@ -163,6 +167,78 @@ def test_missing_core_dependency_fails(monkeypatch, capsys):
 
     assert doctor._check_core_dependencies() is False
     assert "pandas is not installed" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("version", "ok"),
+    [("2.13.4", True), ("2.14.0b1", True), ("1.10.9", False), ("3.0.0", False)],
+)
+def test_core_dependency_version_constraint_is_checked(
+    monkeypatch, capsys, version, ok
+):
+    monkeypatch.setattr(
+        doctor, "_core_dependencies", lambda: ["pydantic<3,>=2"]
+    )
+    monkeypatch.setattr(doctor, "_version", lambda name: version)
+
+    assert doctor._check_core_dependencies() is ok
+    output = capsys.readouterr().out
+    if ok:
+        assert f"[ OK ] pydantic {version}" in output
+    else:
+        assert f"[FAIL] pydantic {version} does not satisfy <3,>=2" in output
+
+
+@pytest.mark.parametrize("raises", [True, False])
+def test_a_version_that_is_not_pep_440_is_reported_without_a_traceback(
+    monkeypatch, capsys, raises
+):
+    """SpecifierSet.contains raises InvalidVersion before packaging 26.0 and
+    returns False from then on."""
+    from packaging.specifiers import SpecifierSet
+    from packaging.version import InvalidVersion
+
+    def contains(self, item, prereleases=None):
+        if raises:
+            raise InvalidVersion(item)
+        return False
+
+    monkeypatch.setattr(SpecifierSet, "contains", contains)
+    monkeypatch.setattr(
+        doctor, "_core_dependencies", lambda: ["pandas", "pydantic<3,>=2"]
+    )
+    monkeypatch.setattr(doctor, "_version", lambda name: "2.1-distro build")
+
+    assert doctor._check_core_dependencies() is False
+    output = capsys.readouterr().out
+    assert "[ OK ] pandas 2.1-distro build" in output
+    assert (
+        "[FAIL] pydantic 2.1-distro build does not satisfy <3,>=2" in output
+    )
+
+
+def test_core_dependencies_are_reported_without_packaging(monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "packaging.requirements", None)
+    monkeypatch.setattr(
+        doctor, "_core_dependencies", lambda: ["pydantic<3,>=2"]
+    )
+    monkeypatch.setattr(doctor, "_version", lambda name: "2.13.4")
+
+    assert doctor._check_core_dependencies() is True
+    assert "[ OK ] pydantic 2.13.4" in capsys.readouterr().out
+
+
+def test_an_old_python_is_reported_without_a_traceback(
+    monkeypatch, capsys, tmp_path
+):
+    """Python 3.10 has no tomllib, which reading pyproject.toml needs."""
+    monkeypatch.setitem(sys.modules, "tomllib", None)
+    monkeypatch.setattr(doctor, "MIN_PYTHON", (99, 0))
+
+    assert doctor.run_doctor(results_dir=tmp_path) == 1
+    output = capsys.readouterr().out
+    assert "[FAIL] Python" in output
+    assert "Doctor result: ISSUES FOUND" in output
 
 
 def test_unavailable_dependency_metadata_fails(monkeypatch, capsys):

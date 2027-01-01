@@ -601,7 +601,16 @@ def run_ruler(model_name: str, base_url: str, concurrency: int,
 
     res["eval_limit_plan"] = plan
     _raise_on_unsent(res.get("sample_traces") or [])
+    res["ruler_revision"] = revision
+    res["ruler_template_tokens"] = template_tokens
+    res["ruler_lengths"] = lengths
+    res["ruler_num_samples"] = num_samples
+    return _finish(res)
 
+
+def _finish(res: Dict[str, Any]) -> Dict[str, Any]:
+    """The suite's result from base's, or from the merged shards' (merge_shards)."""
+    lengths, num_samples = res["ruler_lengths"], res["ruler_num_samples"]
     # --- canonical aggregation (nested mean), via trace-walk ---
     # Over the scored traces, as base's accuracy: a request that got no reply from the endpoint
     # (failed or timed out) is a harness error (scoring_excluded), left out of its cell, never a
@@ -656,8 +665,6 @@ def run_ruler(model_name: str, base_url: str, concurrency: int,
     res["effective_length"] = eff
     res["wavg_inc"] = wavg_inc
     res["wavg_dec"] = wavg_dec
-    res["ruler_revision"] = revision
-    res["ruler_template_tokens"] = template_tokens
     # Fully canonical only for the complete greedy matrix: all 13 tasks x the EXACT 6 canonical
     # bands (4k..128k) at 500 samples each, temperature 0.0, no --thinking/--eval-limit. (Every
     # prompt was sent: _raise_on_unsent refused the run otherwise.) Anything else is a valid run
@@ -665,8 +672,9 @@ def run_ruler(model_name: str, base_url: str, concurrency: int,
     _canonical_bands = {_band_label(b) for b in _DEFAULT_LENGTHS}
     temperature = res.get("temperature")
     noncanon: List[str] = []
-    if kwargs.get("limit"):
-        noncanon.append(f"--eval-limit subset ({len(samples)} samples over the task@band "
+    plan = res["eval_limit_plan"]
+    if plan["limit"]:
+        noncanon.append(f"--eval-limit subset ({plan['samples']} samples over the task@band "
                         "cells), not the full matrix")
     if temperature is None or float(temperature) != 0.0:
         noncanon.append(f"temperature {temperature} (RULER decodes greedily at 0.0)")
@@ -686,4 +694,15 @@ def run_ruler(model_name: str, base_url: str, concurrency: int,
     res["leaderboard_comparable"] = not noncanon
     if noncanon:
         res["leaderboard_comparable_reason"] = "; ".join(noncanon)
+    else:
+        res.pop("leaderboard_comparable_reason", None)
     return res
+
+
+def merge_shards(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """gbench --merge: the run's own figures and reasons, over the union."""
+    from ...merge import MergeError, merge_and_finish
+    if not all("ruler_lengths" in r for r in results):
+        raise MergeError("ruler: an older gbench version wrote these shards, and did not record "
+                         "their lengths and number of samples; re-run the shards")
+    return merge_and_finish("ruler", results, _finish)

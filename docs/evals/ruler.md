@@ -107,7 +107,8 @@ thinking floor), and the result records the lifted caps in
 Headline `accuracy` = **RULER Avg** = mean over bands of (mean of the 13 task scores).
 Also reported: `ruler_length_scores`, `ruler_task_scores`, `ruler_cell_scores`,
 `effective_length` (largest band scoring >= 85.6), `wavg_inc`/`wavg_dec`, `length_bands`,
-`ruler_revision`, `ruler_template_tokens`.
+`ruler_lengths`, `ruler_num_samples`, `ruler_revision`, `ruler_template_tokens`. `gbench --merge`
+computes the scores again over the shards' replies.
 
 ### Reading the result
 

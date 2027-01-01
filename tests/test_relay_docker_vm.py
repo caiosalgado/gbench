@@ -137,9 +137,30 @@ def test_the_task_host_variables_still_win(monkeypatch, gateway, vm):
     assert SB.relay_host() == SP.forwarder_host() == "192.168.5.2"
 
 
-def test_the_host_network_keeps_loopback(gateway, vm):
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "0.0.0.0", "[::1]"])
+def test_mcp_bench_on_the_host_network_gets_the_name_in_a_vm(gateway, vm, host):
+    """The host network there is the virtual machine's, not this host's."""
+    assert MB._relay_bind_host("host") == NAME
+    assert MB.container_endpoint(f"http://{host}:8000", "host") == f"http://{NAME}:8000/v1"
+    assert MB.container_endpoint("http://10.0.0.5:8000", "host") == "http://10.0.0.5:8000/v1"
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "0.0.0.0", "[::1]"])
+def test_mcp_bench_on_the_host_network_keeps_loopback_elsewhere(gateway, host):
     assert MB._relay_bind_host("host") == "127.0.0.1"
-    assert MB.container_endpoint("http://127.0.0.1:8000", "host") == "http://127.0.0.1:8000/v1"
+    assert MB.container_endpoint(f"http://{host}:8000", "host") == f"http://{host}:8000/v1"
+
+
+def test_a_relay_that_cannot_listen_names_the_address_it_tried(vm, monkeypatch):
+    def refuse(self, address):
+        raise OSError(48, "Address already in use")
+    monkeypatch.setattr(socket.socket, "bind", refuse)
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    for relay in (GR.GeminiRelay("mcp_bench", NAME),
+                  MB.CredentialedServersRelay("c", NAME, servers={})):
+        with pytest.raises(Exception, match=r"could not listen on 127\.0\.0\.1") as e:
+            relay.start()
+        assert NAME not in str(e.value)
 
 
 def test_only_the_vm_name_is_listened_for_on_loopback(vm):

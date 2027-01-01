@@ -860,8 +860,8 @@ def test_suites_that_override_max_tokens_are_known():
     config's cap); fortress 8192 (Table 9 of its paper); vlsbench 128 (models/load_*.py); ojbench
     65536 as its reasoning setting; bbeh 8192; hmmt (and aime through it) a MathArena
     model config's max_tokens; the lmms-eval suites' no-think caps through vqa_common (not
-    applied with --thinking: lmms-eval declares no reasoning-model cap); charxiv 1000; mmmu_pro
-    and wildbench 4096; omnidocbench 32000; medxpertqa 2048 and 8192; aa_lcr 16384; gaia 4096
+    applied with --thinking: lmms-eval declares no reasoning-model cap); charxiv 1000; mathvision,
+    mmmu_pro and wildbench 4096; omnidocbench 32000; medxpertqa 2048 and 8192; aa_lcr 16384; gaia 4096
     (run_gaia.py model_params; its reasoning model's 8192 with reasoning_effort 'high' as the
     reasoning setting), toolbench 1024 (StableToolBench chat_completion_request), mcp_bench
     12000 (MCP-Bench llm.planning_tokens, the largest of its per-call caps) and gaia2 16000 per
@@ -947,7 +947,8 @@ def test_suites_that_override_max_tokens_are_known():
                         "complexfuncbench", "cruxeval", "fortress", "gaia", "gaia2", "gpqa",
                         "gsm8k", "harmbench",
                         "hmmt", "lcb", "livebench",
-                        "longbench_v2_code", "mcp_bench", "medxpertqa", "mmlu_pro", "mmlu_redux",
+                        "longbench_v2_code", "mathvision", "mcp_bench", "medxpertqa", "mmlu_pro",
+                        "mmlu_redux",
                         "mmmu_pro", "multipl_e", "nestful", "ojbench", "omnidocbench", "t_eval",
                         "toolbench", "vlsbench", "vqa_common", "wildbench"}, sorted(declared)
 

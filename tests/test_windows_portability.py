@@ -22,13 +22,15 @@ import select
 import shutil
 import socket
 import subprocess
+import sys
+import types
 from pathlib import Path
 
 import pytest
 
 from gbench.runners import quality as quality_mod
 from gbench.runners.eval_suites.swebench_common import _ClientWatch
-from gbench.utils import calibrate, endpoint_lock, proc_compat
+from gbench.utils import calibrate, dependency_checks, endpoint_lock, proc_compat
 
 
 def test_quality_file_lock_works_without_fcntl(tmp_path, monkeypatch):
@@ -171,6 +173,31 @@ def test_endpoint_key_loopback_fast_path_skips_dns(monkeypatch):
         ("http://[::1]:9000/v1", "local:9000"),
     ):
         assert endpoint_lock.endpoint_key(url) == expected
+
+
+def test_a_local_tokenizer_path_with_a_drive_letter_is_loaded(monkeypatch):
+    """C:\\models\\m has a colon and no forward slash, like an Ollama tag. The stress
+    and serving runners then refused to run: they could not load the tokenizer."""
+    loaded = []
+
+    def _get_tokenizer(path, trust_remote_code=False):
+        loaded.append(path)
+        return "tokenizer"
+
+    vllm, tokenizers = types.ModuleType("vllm"), types.ModuleType("vllm.tokenizers")
+    tokenizers.get_tokenizer = _get_tokenizer
+    monkeypatch.setitem(sys.modules, "vllm", vllm)
+    monkeypatch.setitem(sys.modules, "vllm.tokenizers", tokenizers)
+    local = "C:\\models\\gemma"
+    monkeypatch.setattr(dependency_checks.os.path, "exists", lambda p: p == local)
+
+    assert dependency_checks.safe_get_tokenizer(local) == "tokenizer"
+    assert dependency_checks.safe_get_tokenizer("llama3:8b", custom_tokenizer=local) == "tokenizer"
+    assert dependency_checks.safe_get_tokenizer("org/model") == "tokenizer"
+    assert loaded == [local, local, "org/model"]
+    for tag in ("llama3:8b", "library/llama3:8b", "gemma", "C:\\models\\missing", ""):
+        assert dependency_checks.safe_get_tokenizer(tag) is None
+    assert len(loaded) == 3
 
 
 def test_text_files_are_checked_out_with_lf_on_every_platform():

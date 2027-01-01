@@ -84,6 +84,7 @@ from .lcb import run_lcb
 from .livebench import run_livebench
 from .loft_scifact import run_loft_scifact
 from .longbench_v2_code import run_longbench_v2_code
+from .mathvision import run_mathvision
 from .mcp_atlas import run_mcp_atlas
 from .mcp_bench import run_mcp_bench
 from .medxpertqa import run_medxpertqa
@@ -94,6 +95,7 @@ from .mmmu_pro import run_mmmu_pro
 from .mobilegym import run_mobilegym
 from .mobilegym_pp import run_mobilegym_pp
 from .mrcr import run_mrcr
+from .mtob import run_mtob
 from .multi_swe_bench import run_multi_swe_bench
 from .multilingual_mmlu import run_multilingual_mmlu
 from .multipl_e import run_multipl_e
@@ -235,6 +237,7 @@ SUITES = {
     "livebench": run_livebench,
     "loft_scifact": run_loft_scifact,
     "longbench_v2_code": run_longbench_v2_code,
+    "mathvision": run_mathvision,
     "mcp_atlas": run_mcp_atlas,
     "mcp_bench": run_mcp_bench,
     "medxpertqa": run_medxpertqa,
@@ -245,6 +248,7 @@ SUITES = {
     "mobilegym": run_mobilegym,
     "mobilegym_pp": run_mobilegym_pp,
     "mrcr": run_mrcr,
+    "mtob": run_mtob,
     "multi_swe_bench": run_multi_swe_bench,
     "multilingual_mmlu": run_multilingual_mmlu,
     "multipl_e": run_multipl_e,
@@ -364,7 +368,7 @@ DOCKER_IMAGE_SUITES = frozenset({
     "agents_last_exam", "aider_polyglot", "aime", "api_bank",
     "bfcl", "bfcl_live", "bfcl_v4_agentic", "bigcodebench", "biomysterybench",
     "chartography", "complex_constraints", "copilot_bench_swe", "cybergym", "cyberseceval",
-    "deepswe", "gaia2", "hmmt", "livebench", "mcp_atlas", "mcp_bench",
+    "deepswe", "gaia2", "hmmt", "livebench", "mathvision", "mcp_atlas", "mcp_bench",
     "mobilegym", "mobilegym_pp", "multi_swe_bench", "multipl_e", "ojbench", "omnidocbench",
     "programbench", "putnam_formal", "skillsbench", "swe_atlas_qna",
     "swe_bench_live", "swe_bench_multilingual", "swe_bench_pro", "swe_lancer",
@@ -488,6 +492,7 @@ __all__ = [
     "run_livebench",
     "run_loft_scifact",
     "run_longbench_v2_code",
+    "run_mathvision",
     "run_mcp_atlas",
     "run_mcp_bench",
     "run_medxpertqa",
@@ -499,6 +504,7 @@ __all__ = [
     "run_mobilegym",
     "run_mobilegym_pp",
     "run_mrcr",
+    "run_mtob",
     "run_multi_swe_bench",
     "run_multilingual_mmlu",
     "run_multipl_e",

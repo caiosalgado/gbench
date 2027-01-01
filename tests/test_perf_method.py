@@ -283,3 +283,57 @@ def test_bootstrap_batches_preserve_seeded_percentiles(monkeypatch, budget):
     }
     assert sum(batch_rows) == draws
     assert max(batch_rows) <= max(1, budget // samples.size)
+
+
+@pytest.mark.parametrize("lengths", [(7,) * 9, (3, 7, 2, 6)])
+@pytest.mark.parametrize("budget", [20, 400_000])
+def test_itl_bootstrap_resamples_whole_requests(lengths, budget, monkeypatch):
+    import numpy as np
+
+    from gbench.analysis import statistics
+
+    seed, draws, p = 17, 31, 95
+    blocks = [np.arange(n, dtype=float) + 100 * i for i, n in enumerate(lengths)]
+    for block in blocks:
+        block.flags.writeable = False
+
+    # Reference: concatenate the same sequence of sampled request indices.
+    pooled = np.concatenate(blocks)
+    trimmed = blocks
+    if pooled.size > budget:
+        rng = np.random.default_rng(seed)
+        trimmed = []
+        for block in blocks:
+            keep = max(1, round(block.size * budget / pooled.size))
+            trimmed.append(block[rng.integers(block.size, size=keep)])
+    rng = np.random.default_rng(seed)
+    reference = []
+    for _ in range(draws):
+        pick = rng.integers(len(blocks), size=len(blocks))
+        sample = np.concatenate([trimmed[i] for i in pick])
+        reference.append(np.percentile(sample, p))
+    lo, hi = np.percentile(reference, [12.5, 87.5])
+
+    concatenations = 0
+    concatenate = np.concatenate
+
+    def count_joins(arrays, *args, **kwargs):
+        nonlocal concatenations
+        if len(arrays) == len(blocks):
+            concatenations += 1
+        return concatenate(arrays, *args, **kwargs)
+
+    monkeypatch.setattr(np, "concatenate", count_joins)
+    result = statistics.block_bootstrap_percentile_ci(
+        blocks, p, n_boot=draws, seed=seed, ci=0.75, ci_sample_budget=budget
+    )
+    assert result == {
+        "value": np.percentile(pooled, p),
+        "ci_low": lo,
+        "ci_high": hi,
+        "n": pooled.size,
+        "n_blocks": len(blocks),
+    }
+    if len(set(lengths)) == 1:
+        # One pool and at most one restack after subsampling, never per draw.
+        assert concatenations <= 2

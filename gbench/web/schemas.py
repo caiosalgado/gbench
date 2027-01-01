@@ -451,13 +451,8 @@ class JobSpec(BaseModel):
                 and self.max_model_len > 0
                 and self.evals
             ):
-                from gbench.smoke import LOGPROB_SUITES
+                from gbench.smoke import COMPLETION_LOGPROB_SUITES
 
-                logprob_all = LOGPROB_SUITES | {
-                    "arc_challenge", "arc_easy", "boolq", "hellaswag", "piqa",
-                    "winogrande", "wikitext", "paloma", "long_context_ppl",
-                    "truthfulqa_mc",
-                }
                 tokens = [
                     sub.strip().lower()
                     for item in self.evals
@@ -465,7 +460,7 @@ class JobSpec(BaseModel):
                     if sub.strip()
                 ]
                 logprob_only_default = bool(tokens) and all(
-                    t in logprob_all for t in tokens
+                    t in COMPLETION_LOGPROB_SUITES for t in tokens
                 )
             if (
                 not is_remote

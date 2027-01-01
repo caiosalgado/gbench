@@ -123,7 +123,8 @@ python -m nltk.downloader punkt punkt_tab
 > [`docs/evals/toolchains.md#macos-seatbelt`](evals/toolchains.md#macos-seatbelt)), while
 > `acebench`'s BinOp evaluator and `nestful`'s Win Rate worker still require Linux `bubblewrap`.
 > The competition-math suites graded by MathArena's
-> own grader (`hmmt`, `aime`) need Docker and the locally built `gbench-matharena:b89f2f0a` image.
+> own grader (`hmmt`, `aime`) need Docker and the locally built `gbench-matharena:b89f2f0a` image,
+> and `mathvision` the image `gbench-mathvision:96ba5622`.
 > `terminal_bench` runs Harbor 0.28.0 in the local image `gbench-terminal-bench:harbor-0.28.0`
 > (`docker build -t gbench-terminal-bench:harbor-0.28.0 -f gbench/docker/terminal_bench.Dockerfile gbench/docker`;
 > gBench's own interpreter needs no Harbor). LLM-judged suites (`simpleqa`, `frames`,

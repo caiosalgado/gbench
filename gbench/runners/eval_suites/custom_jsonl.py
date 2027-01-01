@@ -39,7 +39,8 @@ def _load_custom_jsonl_samples(
 
     samples = []
     text_golds = []
-    with open(path, "r", encoding="utf-8") as f:
+    # utf-8-sig drops the byte order mark some Windows tools write; json.loads rejects one.
+    with open(path, "r", encoding="utf-8-sig") as f:
         for idx, line in enumerate(f):
             line = line.strip()
             if not line:
@@ -392,9 +393,11 @@ def run_custom_jsonl(
     """Run native evaluation on a user-provided JSONL benchmark file."""
     path = Path(jsonl_path)
     eval_name = path.stem.lower()
-    samples = _load_custom_jsonl_samples(path, limit=kwargs.get("limit"))
-
-    limit_plan = base_suite_plan(eval_name, samples, kwargs.get("limit"), run_attempts(kwargs))
+    # Base shards the full ordered dataset before drawing a stratified subset.
+    samples = _load_custom_jsonl_samples(path)
+    limit = kwargs.get("limit")
+    attempts = run_attempts(kwargs)
+    limit_plan = base_suite_plan(eval_name, samples, limit, attempts)
     result = run_eval_suite(
         eval_name=eval_name,
         model_name=model_name,
@@ -404,11 +407,14 @@ def run_custom_jsonl(
         eval_fn=_eval_custom_jsonl,
         thinking=enable_thinking,
         extra_payload=kwargs.get("extra_payload"),
-        limit=kwargs.get("limit"),
+        limit=limit,
+        limit_seed="custom_jsonl",  # Renaming the file must keep the same rows.
+        attempt_count=attempts,
         max_output_tokens=kwargs.get("max_output_tokens"),
     )
-    if any(gold.get("answer_from") for _, gold, _ in samples):
-        missing = _count_no_final_answer(result.get("sample_traces") or [])
+    traces = result.get("sample_traces") or []
+    if any((t.get("gold_answer") or {}).get("answer_from") for t in traces):
+        missing = _count_no_final_answer(traces)
         result["no_final_answer_responses"] = missing
         if missing:
             logger.warning(

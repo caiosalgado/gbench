@@ -166,6 +166,7 @@ def test_web_catalog_build_argv_and_validation():
         "vlsbench",
         "babyvision",
         "chartography",
+        "mathvision",
         "screenspot_pro",
         "zerobench",
     ],

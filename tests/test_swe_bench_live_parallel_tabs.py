@@ -231,7 +231,6 @@ def test_a_signal_under_suite_timeout_reaches_every_running_tab(monkeypatch, tmp
     watchdogs stop their batches, neither tab scores its rollouts (the real
     _raise_if_stop_requested after the batch), Verified (next in Lite's lane) never starts, and
     the suite ends with SystemExit(143). Before the handover the tab threads never saw it."""
-    import os
     import signal
 
     from gbench import cli
@@ -283,7 +282,7 @@ def test_a_signal_under_suite_timeout_reaches_every_running_tab(monkeypatch, tmp
 
     def kill():
         both_running.wait()
-        os.kill(os.getpid(), signal.SIGTERM)
+        signal.raise_signal(signal.SIGTERM)
 
     process_groups.clear_stop()
     killer = threading.Thread(target=kill)
@@ -329,7 +328,6 @@ def test_a_signal_under_suite_timeout_while_the_tabs_score_still_stops_the_suite
     Verified silently missing. A real SIGTERM under --suite-timeout while Lite and C/C++ score:
     the scoring tabs are waited for, Verified never starts, and the suite thread ends with
     TabScheduleStopped (SystemExit 143) whose record names the signal and every halted tab."""
-    import os
     import signal
 
     from gbench import cli
@@ -356,7 +354,7 @@ def test_a_signal_under_suite_timeout_while_the_tabs_score_still_stops_the_suite
 
     def kill():
         at_scoring.wait()
-        os.kill(os.getpid(), signal.SIGTERM)
+        signal.raise_signal(signal.SIGTERM)
         # scoring goes on past the handover (TAB_STOP_POLL_S) and then ends normally
         time.sleep(0.5)
         release.set()
@@ -391,7 +389,6 @@ def test_a_signal_in_the_suite_thread_while_a_tab_scores_names_the_completed_and
     the schedule. Lite has completed; Verified (after it) and C/C++ are scoring when SIGTERM
     arrives: the run stops with TabScheduleStopped naming Verified and C/C++ as cut short, Lite
     as completed (its result kept on the exception, not reported as the suite's)."""
-    import os
     import signal
 
     from gbench import cli
@@ -415,7 +412,7 @@ def test_a_signal_in_the_suite_thread_while_a_tab_scores_names_the_completed_and
 
     def kill():
         at_scoring.wait()
-        os.kill(os.getpid(), signal.SIGTERM)
+        signal.raise_signal(signal.SIGTERM)
         assert stop_handed.wait(timeout=10), "timed out waiting for _hand_stop"
         release.set()
 
@@ -441,7 +438,6 @@ def test_a_signal_as_soon_as_the_first_tab_starts_still_names_every_tab(monkeypa
     the later lanes are still being submitted (here the first tab sends it the moment it starts)
     still ends in TabScheduleStopped naming every tab. With the lanes submitted before that
     handling, 20 of 20 runs raised a bare SystemExit naming no tab."""
-    import os
     import signal
 
     from gbench import cli
@@ -452,7 +448,7 @@ def test_a_signal_as_soon_as_the_first_tab_starts_still_names_every_tab(monkeypa
 
     def run_setting(setting, mode, model, url, conc, kwargs):
         if setting == "lite":
-            os.kill(os.getpid(), signal.SIGTERM)
+            signal.raise_signal(signal.SIGTERM)
         time.sleep(0.1)
         return _tab_result(setting, kwargs)
     monkeypatch.setattr(LV, "_run_setting", run_setting)

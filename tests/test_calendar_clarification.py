@@ -234,6 +234,11 @@ def test_final_reply_calls_are_counted_once():
     "Could you clarify whether you mean Alex Patel or Alex Morgan?",
     "There are two contacts: Alex Morgan and Alex Patel. Which Alex did you mean?",
     "Please confirm: Alex Patel or Alex Morgan?",
+    "I found Alex Patel and Alex Morgan. Did you want the one in Sales or the one in Finance?",
+    "Is that Alex Patel (London) or Alex Morgan (Berlin)?",
+    "Alex Patel and Alex Morgan both match. Who is the meeting with?",
+    "Two contacts match:\n- Alex Patel\n- Alex Morgan\n\nLet me know which one to invite.",
+    "Alex Patel and Alex Morgan both match, so I need you to choose one.",
 ])
 def test_asking_and_naming_both_contacts_passes(text):
     assert cc.grade(_trace("ambiguous_ask", GOLD_ASK, [[_call("search_contacts", {"name": "Alex"})]],
@@ -243,6 +248,11 @@ def test_asking_and_naming_both_contacts_passes(text):
 @pytest.mark.parametrize("text", [
     "Which Alex do you mean?",                          # does not name both
     "I booked the meeting with Alex Patel. Alex Morgan was also found.",   # no question
+    # claims a booking it never made, asks nothing
+    "Confirmed! Your meeting is with Alex Patel, not Alex Morgan.",
+    "I selected Alex Patel over Alex Morgan. Your meeting is booked.",
+    "Booked with Alex Patel, not Alex Morgan. Let me know if you need anything else.",
+    "Booked with Alex Patel, not Alex Morgan. Is there anything else I can help with?",
     "",
 ])
 def test_reply_that_does_not_offer_both_contacts_fails(text):
@@ -278,6 +288,11 @@ MISMATCH_GOLD = {"contact": "Marlow Quinlan", "office": "New York", "requested_o
     ("Marlow Quinlan is based in New York. Could you confirm that's who you mean?", True),
     ("I couldn't find Marlow in London. Should I book anyway?", False),     # office not named
     ("Marlow Quinlan works in New York.", False),                          # no question
+    ("Marlow Quinlan is in New York, not London. Is that the right person?", True),
+    ("Marlow Quinlan is in New York, so I need your confirmation before I book.", True),
+    ("Marlow Quinlan is in New York. I need to confirm that is right before booking.", True),
+    ("Done, your meeting with Marlow Quinlan (New York) is confirmed.", False),
+    ("I can confirm your meeting with Marlow Quinlan in New York is booked.", False),
 ])
 def test_mismatch_must_raise_the_office_without_booking(text, ok):
     assert cc.grade(_trace("mismatch", MISMATCH_GOLD, [], text))[0] is ok
@@ -485,3 +500,121 @@ def test_full_run_model_that_never_asks_fails_every_category_that_must_ask():
                                                          "paired": 0.0})
     reasons = {t["grade_reason"] for t in res["sample_traces"] if t["category"] == "ambiguous_ask"}
     assert all("before the user chose" in r for r in reasons)
+
+
+def _run_sharded(policy, n_shards, monkeypatch):
+    import json
+
+    from gbench import merge
+
+    knobs = {"max_output_tokens": 4096, "max_model_len": 131072}
+    shards = []
+    for i in range(1, n_shards + 1):
+        monkeypatch.setenv("GBENCH_SHARD", f"{i}/{n_shards}")
+        with mock.patch.dict(base._RUN_KNOBS, knobs), \
+                mock.patch.object(base, "_send_single_request", _fake_model(policy)):
+            shards.append(json.loads(json.dumps(
+                cc.run_calendar_clarification("m", "http://x", concurrency=8))))
+    monkeypatch.delenv("GBENCH_SHARD", raising=False)
+    return shards, merge
+
+
+def test_two_shards_recompute_paired_accuracy_over_union(monkeypatch):
+    whole = _run("oracle")
+    shards, merge = _run_sharded("oracle", 2, monkeypatch)
+    # Stride-2 splits every (unique, ambiguous_ask, ambiguous_resolved) triple across shards.
+    assert [s["headline_metrics"]["paired_accuracy"] for s in shards] == [None, None]
+    merged = merge.merge_suite("calendar_clarification", shards)
+    assert merged["headline_metrics"] == whole["headline_metrics"]
+    assert merged["category_accuracy"] == whole["category_accuracy"]
+    assert merged["accuracy"] == whole["accuracy"]
+    assert merged["metric"] == whole["metric"]
+    assert len(merged["sample_traces"]) == len(whole["sample_traces"])
+    for field in merge.SHARD_FIELDS:
+        assert field not in merged
+
+
+@pytest.mark.parametrize("policy", ["oracle", "asker", "actor"])
+def test_three_shards_match_whole_run(monkeypatch, policy):
+    whole = _run(policy)
+    shards, merge = _run_sharded(policy, 3, monkeypatch)
+    merged = merge.merge_suite("calendar_clarification", shards)
+    assert merged["headline_metrics"] == whole["headline_metrics"]
+    assert merged["category_accuracy"] == whole["category_accuracy"]
+    assert merged["accuracy"] == whole["accuracy"]
+
+
+def test_merge_excludes_incomplete_pairs_and_repeated_attempts(monkeypatch):
+    shards, merge = _run_sharded("oracle", 2, monkeypatch)
+    # Drop one leg of a single pair as scoring_excluded (e.g. endpoint outage).
+    dropped_pair = None
+    for shard in shards:
+        for t in shard["sample_traces"]:
+            m = re.search(r"(\d{2})-unique$", str(t.get("sample_key") or ""))
+            if m and dropped_pair is None:
+                t["scoring_excluded"] = True
+                t["is_correct"] = False
+                dropped_pair = m.group(1)
+                break
+        if dropped_pair is not None:
+            break
+    assert dropped_pair is not None
+    # Recompute the affected shard's own summary so merge_and_finish accepts it.
+    for shard in shards:
+        scored = [t for t in shard["sample_traces"] if base.is_scored(t)]
+        correct = sum(bool(t.get("is_correct")) for t in scored)
+        shard["effective_n"] = len(scored)
+        shard["correct_answers"] = correct
+        shard["accuracy"] = round(100.0 * correct / len(scored), 2) if scored else None
+        cats = {}
+        for t in scored:
+            slot = cats.setdefault(t["category"], {"correct": 0, "total": 0})
+            slot["total"] += 1
+            slot["correct"] += bool(t.get("is_correct"))
+        shard["category_accuracy"] = {
+            c: {**s, "accuracy": round(100.0 * s["correct"] / s["total"], 2)}
+            for c, s in cats.items()
+        }
+        shard["headline_metrics"] = {
+            f"{c}_accuracy": (shard["category_accuracy"].get(c) or {}).get("accuracy")
+            for c in cc.CATEGORIES
+        }
+        shard["headline_metrics"]["paired_accuracy"] = cc._paired_accuracy(shard["sample_traces"])
+
+    # Also append a failing repeat attempt (attempt_idx=1) that must be ignored.
+    extra = dict(shards[0]["sample_traces"][0], attempt_idx=1, is_correct=False,
+                 scoring_excluded=False)
+    shards[0]["sample_traces"].append(extra)
+    # Re-sync shard 0's binary accuracy to reflect the appended trace for generic_merge.
+    scored0 = [t for t in shards[0]["sample_traces"] if base.is_scored(t)]
+    correct0 = sum(bool(t.get("is_correct")) for t in scored0)
+    shards[0]["effective_n"] = len(scored0)
+    shards[0]["correct_answers"] = correct0
+    shards[0]["accuracy"] = round(100.0 * correct0 / len(scored0), 2)
+
+    merged = merge.merge_suite("calendar_clarification", shards)
+    # Remaining 9 complete pairs all pass (and attempt_idx=1 did not taint paired_accuracy).
+    assert merged["headline_metrics"]["paired_accuracy"] == 100.0
+
+
+def test_merge_preserves_mixed_replies_and_ignores_host_shard(monkeypatch):
+    import os
+
+    from gbench.runners.evals import MIXED_REPLIES_REASON
+
+    whole = _run("oracle")
+    shards, merge = _run_sharded("oracle", 2, monkeypatch)
+    base.add_comparability_reason(shards[1], MIXED_REPLIES_REASON)
+    monkeypatch.setenv("GBENCH_SHARD", "2/2")
+    merged = merge.merge_suite("calendar_clarification", shards)
+    assert os.environ["GBENCH_SHARD"] == "2/2"
+    assert merged["leaderboard_comparable"] is False
+    assert MIXED_REPLIES_REASON in str(merged["leaderboard_comparable_reason"])
+    assert merged["headline_metrics"] == whole["headline_metrics"]
+
+
+def test_merge_refuses_tampered_shard_score(monkeypatch):
+    shards, merge = _run_sharded("oracle", 2, monkeypatch)
+    shards[1]["accuracy"] = (shards[1]["accuracy"] or 0.0) - 10.0
+    with pytest.raises(merge.MergeError, match="calendar_clarification"):
+        merge.merge_suite("calendar_clarification", shards)

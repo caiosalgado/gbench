@@ -455,6 +455,8 @@ def _api_bank_run(monkeypatch, marks, limit=None):
             t["api_bank_level"], t["api_bank_track"] = g["level"], g["track"]
             t["api_bank_sample_id"] = g["sample_id"]
             how = marks[t["messages"][0]["content"]]
+            if isinstance(how, tuple):
+                how = how[t["attempt_idx"]]
             if how == "harness":
                 A._mark_harness_error(t, {"kind": "backend_unavailable", "api": "Translate",
                                           "detail": "down"})
@@ -496,6 +498,59 @@ def test_api_bank_l3_sample_success_needs_every_l3_step(monkeypatch):
                                     "L3_api0": "bad", "L3_api1": "bad"}, limit=3)
     assert r["dimension_scores"]["L3_sample_success"] is None
     assert "needs every one of the 2 Level-3 call steps" in r["L3_sample_success_note"]
+
+
+def test_api_bank_repeats_count_executed_calls_and_keep_response_scores_separate(
+        fake_checkout, monkeypatch):
+    # An explicit attempt count overrides the run default for both planning and generation.
+    monkeypatch.setitem(base._RUN_KNOBS, "attempt_count", 1)
+    monkeypatch.setattr(A, "_checkout_dir", lambda: fake_checkout)
+    monkeypatch.setattr(A, "_load_l12_samples", lambda d: [])
+    data = {
+        "test-data/level-3-batch-inf.json": [
+            {"instruction": "call", "sample_id": 0, "api_id": 0}],
+        "test-data/level-3-batch-inf-response.json": [
+            {"instruction": "reply", "sample_id": 0}],
+        "test-data/level-3.json": [{"response": "done", "apis": [
+            {"api_name": "AddMeeting", "output": {"output": [["a", "1"]], "exception": None}}]}],
+    }
+    monkeypatch.setattr(A, "_hf", data.__getitem__)
+    calls = iter(["[AddMeeting(a='1')]", "[AddMeeting(a='2')]"])
+
+    async def send(**kw):
+        text = next(calls) if kw["messages"][0]["content"] == "call" else "done"
+        return base.Reply(text, None, "stop", completion_tokens=3)
+
+    monkeypatch.setattr(base, "_send_single_request", send)
+    r = A.run_api_bank("m", "http://x", 1, attempt_count=2)
+    assert r["eval_limit_plan"]["generations"] == len(r["sample_traces"]) == 4
+    assert r["accuracy"] == 50.0 and r["dimension_scores"]["L3_response"] == 100.0
+    assert r["status"] == "success" and r["scoring_excluded"] == 0
+    assert all(t["status"] == "OK" for t in r["sample_traces"])
+    report = r["attempts"]
+    assert report["avg_at_k"] == 50.0
+    assert report["pass_at_k"] == 100.0 and report["pass_hat_k"] == 0.0
+    assert report["samples"] == report["unstable_samples"] == 1
+
+
+def test_api_bank_repeating_one_step_does_not_complete_level_three(monkeypatch):
+    monkeypatch.setitem(base._RUN_KNOBS, "attempt_count", 2)
+    r = _api_bank_run(monkeypatch, {"L3_api0": "ok", "L3_api1": "ok"}, limit=1)
+    assert r["dimension_scores"]["L3_sample_success"] is None
+    assert r["attempts"]["pass_hat_k"] == 100.0
+
+
+def test_api_bank_repeats_leave_harness_errors_out_of_the_attempt_scores(monkeypatch):
+    monkeypatch.setitem(base._RUN_KNOBS, "attempt_count", 2)
+    r = _api_bank_run(monkeypatch, {"L1_api0": ("ok", "harness"), "L1_api1": "harness",
+                                    "L1_response0": ("harness", "ok")})
+    assert r["status"] == "completed_with_errors" and r["effective_n"] == 1
+    assert r["scoring_excluded"] == r["n_harness_errors"] == 4
+    assert r["dimension_scores"]["L1_response"] == 100.0
+    report = r["attempts"]
+    assert report["avg_at_k"] == report["pass_at_k"] == 100.0
+    assert report["pass_hat_k"] is None and report["pass_hat_k_samples"] == 0
+    assert report["samples"] == report["samples_with_fewer_scored_attempts"] == 1
 
 
 def test_api_bank_withholds_the_score_when_no_call_step_was_scored(monkeypatch):

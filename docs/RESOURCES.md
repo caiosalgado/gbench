@@ -90,6 +90,7 @@ until it is provisioned.
 * **LOFT SciFact retrieval (128k)** (`loft_scifact`, renamed from `loft_x_arxiv`): in-context retrieval, LOFT recall@1 ([Setup Guide](evals/loft_scifact.md) | `https://github.com/google-deepmind/loft`)
 * **LongBench-v2 Code (`longbench_v2_code`, renamed from `culer`)**: LongBench-v2 Code Repository Understanding domain ([Setup Guide](evals/longbench_v2_code.md) | `https://huggingface.co/datasets/zai-org/LongBench-v2`)
 * **MRCR**: multi-round co-reference resolution, 8 bins from 4K to 1M tokens; the bins that fit the served window are evaluated (`https://huggingface.co/datasets/openai/mrcr`)
+* **MTOB (`mtob`)**: translation between English and Kalamang, a language that the model learns from a grammar book in the prompt ([Setup Guide](evals/mtob.md) | `https://github.com/lukemelas/mtob`)
 * **RULER**: 13 long-context tasks at 6 bands from 4k to 128k; data generated per tokenizer by NVIDIA RULER's own prepare.py at commit db43f92f (`https://github.com/NVIDIA/RULER`)
 
 ### Pillar 5: Tool Use & Agentic Workflows
@@ -136,6 +137,7 @@ until it is provisioned.
 * **COCO Caption**: image captioning (CIDEr) on the Karpathy 5k test split, lmms-eval coco_karpathy_test protocol ([Setup Guide](evals/coco_caption.md) | `https://huggingface.co/datasets/yerevann/coco-karpathy` | `https://huggingface.co/datasets/lmms-lab/COCO-Caption`)
 * **DocVQA**: question answering over scanned document pages (`https://huggingface.co/datasets/lmms-lab-encoder/DocVQA`)
 * **InfographicVQA**: question answering over infographics (`https://huggingface.co/datasets/lmms-lab-encoder/DocVQA` (config InfographicVQA))
+* **MATH-Vision (`mathvision`)**: 3,040 competition math problems with an image ([Setup Guide](evals/mathvision.md) | `https://huggingface.co/datasets/MathLLMs/MathVision` | `https://github.com/mathllm/MATH-V`)
 * **MMMU Pro**: multimodal multidisciplinary reasoning, Standard-10 and Vision settings (`https://huggingface.co/datasets/MMMU/MMMU_Pro`)
 * **OmniDocBench v1.6**: document page parsing to Markdown, with tables as HTML and formulas as LaTeX (`https://huggingface.co/datasets/opendatalab/OmniDocBench`)
 * **Perception Test (`perception_test`)**: Google DeepMind's multiple-choice questions about short videos (validation split), named-only ([Setup Guide](evals/perception_test.md) | `https://github.com/google-deepmind/perception_test`)
@@ -192,7 +194,7 @@ All Pillar 8 suites are named-only (not in `--evals all`) and run via `--evals p
 All Pillar 9 suites are named-only (not in `--evals all`) and run via `--evals audio` or by name:
 * **FLEURS ASR (`fleurs_asr`)**: multilingual speech recognition across 10 default languages including `cmn_hans_cn` ([Setup Guide](evals/fleurs_asr.md) | `https://huggingface.co/datasets/google/fleurs`)
 * **LibriSpeech ASR (`librispeech_asr`)**: English ASR on `test.clean` and `test.other` splits ([Setup Guide](evals/librispeech_asr.md) | `https://huggingface.co/datasets/openslr/librispeech_asr`)
-* **MMAU (`mmau`)**: multiple-choice audio reasoning across sound, music, and speech ([Setup Guide](evals/mmau.md) | `https://huggingface.co/datasets/lmms-lab/MMAU`)
+* **MMAU (`mmau`)**: multiple-choice audio reasoning across sound, music, and speech ([Setup Guide](evals/mmau.md) | `https://huggingface.co/datasets/gamma-lab-umd/MMAU-test-mini`)
 * **Spoken-SQuAD (`spoken_squad`)**: spoken passage extractive question answering ([Setup Guide](evals/spoken_squad.md) | `https://huggingface.co/datasets/AudioLLMs/spoken_squad_test`)
 
 ## 4. Agentic quality and capabilities (Tiers 2 and 3)

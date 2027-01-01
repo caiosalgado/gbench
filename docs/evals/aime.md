@@ -14,10 +14,14 @@ Earlier, pre-cutoff AIME years (2022-2024, with their worked solutions public on
 | | |
 | --- | --- |
 | dataset | `MathArena/aime_2026`, split `train` |
-| revision | `d2de22f3c656b4f56cf8981212186377d1e23bc3` (pinned in `matharena_common.py`) |
+| revision | `d61f486805306e6e6b5913504c07763a99e1b112` (pinned in `matharena_common.py`) |
 | N | 30 |
 | category | `aime_2026` |
 | license | CC BY-NC-SA 4.0 |
+
+MathArena corrected the statements of AIME I problems 10 and 13 in this revision (October 19,
+2026). Before that, problem 10 could not be solved as written. gBench up to v0.8.0 used the
+earlier texts.
 
 ## Protocol
 

@@ -49,6 +49,7 @@ export interface ParsedTelemetry {
 }
 
 const MAX_LINE_LENGTH = 4096;
+const MAX_EVAL_LINE_LENGTH = 16384; // Same limit as the Python progress tracker.
 const MAX_MILESTONES = 80;
 const MAX_MILESTONE_TEXT = 220;
 
@@ -70,6 +71,7 @@ const STRESS_REP_RE = /Sweep rep (\d+)\/(\d+)/;
 const EVAL_RUNNING_RE = /Running eval:\s+([A-Za-z0-9_.-]+)/;
 const EVAL_BAR_RE =
   /Eval \[([A-Za-z0-9_.-]+)\]:[^|\r\n]{0,16}\|[^|\r\n]{0,80}\|\s*(\d+)\/(\d+)/g;
+const EVAL_LOG_RE = /\[([A-Za-z0-9_.-]+)\] progress: (\d+)\/(\d+) \(\d+\.\d+%\)/g;
 const MM_SERVING_BAR_RE =
   /MM Serving:[^|\r\n]{0,16}\|[^|\r\n]{0,80}\|\s*(\d+)\/(\d+)/g;
 const FETCHING_FILES_RE = /Fetching \d+ files:/;
@@ -79,7 +81,7 @@ const POOL_STARTED_RE = /\[pool\] ([A-Za-z0-9_.-]+) started/;
 const POOL_FINISHED_RE = /\[pool\] ([A-Za-z0-9_.-]+) finished:\s*exit (-?\d+)/;
 const SAVED_EVAL_TRACES_RE = /Saved ([A-Za-z0-9_.-]+) evaluation traces to/;
 const COMPLETED_EVAL_RE = /Completed eval:\s*([A-Za-z0-9_.-]+)/;
-const EVAL_FILE_RE = /\beval_([a-z0-9_]+?)_[A-Za-z0-9_.-]+\.json\b/;
+const REUSED_EVAL_RE = /Skipping ([A-Za-z0-9_.-]+) \(reusing /;
 
 const GOLDEN_START_RE = /Running Golden Set evaluation .+ \((\d+) tasks\)/;
 const GOLDEN_DONE_RE = /Golden Set (PASS|FAIL|ERRORED)\b/;
@@ -124,6 +126,17 @@ function parseFinite(raw: string | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+// A log line can contain several progress bar redraws and a plain text update.
+function latestEvalProgress(line: string): RegExpExecArray | null {
+  let latest: RegExpExecArray | null = null;
+  for (const pattern of [EVAL_BAR_RE, EVAL_LOG_RE]) {
+    for (const match of line.matchAll(pattern)) {
+      if (!latest || match.index > latest.index) latest = match;
+    }
+  }
+  return latest;
+}
+
 function isTqdmNoise(text: string): boolean {
   if (FETCHING_FILES_RE.test(text)) return true;
   if (text.includes('elapsed,') && text.includes('remaining')) return true;
@@ -131,21 +144,6 @@ function isTqdmNoise(text: string): boolean {
   if (
     (text.includes('it/s]') || text.includes('s/it]')) &&
     text.includes('|')
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function isBenignErrorMention(body: string): boolean {
-  const lower = body.toLowerCase();
-  if (
-    lower.includes('0 error') ||
-    lower.includes('error=0') ||
-    lower.includes('errors=0') ||
-    lower.includes('errors: 0') ||
-    lower.includes('error_reasons: {}') ||
-    lower.includes('--no-stress-test')
   ) {
     return true;
   }
@@ -224,6 +222,7 @@ export function parseTelemetryLines(
   let warnCount = 0;
   let latestError: string | null = null;
   let inBenignProbeBlock = false;
+  let inEvalPool = false;
 
   const resetStageMetrics = () => {
     resetMetricValues(metrics);
@@ -239,6 +238,7 @@ export function parseTelemetryLines(
     stage.campaign = null;
     stage.modality = null;
     if (changed || forceReset) {
+      inEvalPool = false;
       stage.detail = null;
       stage.sampleProgress = null;
       resetStageMetrics();
@@ -306,20 +306,25 @@ export function parseTelemetryLines(
       continue;
     }
 
-    // Extract optional sample progress from tqdm lines before suppressing redraw spam
-    let lastEvalBar: RegExpExecArray | null = null;
-    EVAL_BAR_RE.lastIndex = 0;
-    for (let m = EVAL_BAR_RE.exec(body); m !== null; m = EVAL_BAR_RE.exec(body)) {
-      lastEvalBar = m;
+    // Redraws can push the latest count past the usual log preview.
+    let lastEvalBar = null;
+    if (!inEvalPool) {
+      lastEvalBar = latestEvalProgress(rawLine.slice(-MAX_EVAL_LINE_LENGTH));
+      if (!lastEvalBar && rawLine.length > MAX_EVAL_LINE_LENGTH) {
+        lastEvalBar = latestEvalProgress(body);
+      }
     }
     if (lastEvalBar) {
       const completed = parseFinite(lastEvalBar[2]);
       const total = parseFinite(lastEvalBar[3]);
       if (completed !== null && total !== null && total > 0) {
         enterCapabilityPillar('evals');
-        stage.detail = lastEvalBar[1];
+        const label = lastEvalBar[0].startsWith('Eval [')
+          ? lastEvalBar[1]
+          : lastEvalBar[1].toUpperCase();
+        stage.detail = label;
         stage.sampleProgress = {
-          label: lastEvalBar[1],
+          label,
           completed,
           total,
         };
@@ -530,6 +535,8 @@ export function parseTelemetryLines(
     const poolStart = POOL_STARTED_RE.exec(body);
     if (poolStart) {
       enterCapabilityPillar('evals');
+      inEvalPool = true;
+      stage.sampleProgress = null;
       stage.detail = `pool · ${poolStart[1]}`;
       addMilestone(i, timestamp, 'info', body);
       continue;
@@ -550,7 +557,7 @@ export function parseTelemetryLines(
     }
 
     const evalRun = EVAL_RUNNING_RE.exec(body);
-    if (evalRun) {
+    if (evalRun && !inEvalPool) {
       enterCapabilityPillar('evals');
       stage.detail = evalRun[1];
       stage.sampleProgress = null;
@@ -572,14 +579,10 @@ export function parseTelemetryLines(
       continue;
     }
 
-    if (
-      body.includes('Results saved to:') ||
-      body.includes('reusing ')
-    ) {
-      const evalFile = EVAL_FILE_RE.exec(body);
-      if (evalFile) {
-        pushSuite(completedSuites, seenSuites, evalFile[1]);
-      }
+    const reusedEval = REUSED_EVAL_RE.exec(body);
+    if (reusedEval) {
+      pushSuite(completedSuites, seenSuites, reusedEval[1]);
+      continue;
     }
 
     const goldenDone = GOLDEN_DONE_RE.exec(body);
@@ -891,7 +894,7 @@ export function parseTelemetryLines(
       body.includes('Failed to start vLLM server') ||
       body.includes('Failed to stage ');
 
-    if (isErrorLine && !isBenignErrorMention(body)) {
+    if (isErrorLine) {
       errorCount += 1;
       latestError = truncateMilestone(body);
       addMilestone(i, timestamp, 'error', body);

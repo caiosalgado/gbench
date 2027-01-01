@@ -197,6 +197,7 @@ def probe_multimodal(base_url: str, model_id: str, timeout: int = 10) -> Multimo
       - HTTP 200                                -> supported
       - HTTP 400/415/422 (payload rejected)     -> unsupported
       - timeout waiting for generation          -> supported (accepted but slow)
+      - timeout before the request was sent     -> inconclusive (no endpoint saw the image)
       - any other HTTP status (404 unknown model, 401/403 key, 429, 5xx), a model id the endpoint
         does not serve, or a connection error   -> inconclusive (a harness failure, not a verdict)
     """
@@ -247,8 +248,8 @@ def probe_multimodal(base_url: str, model_id: str, timeout: int = 10) -> Multimo
     except (socket.timeout, TimeoutError):
         return MultimodalProbe("supported", slow, probe_id)
     except urllib.error.URLError as e:
-        if isinstance(e.reason, (socket.timeout, TimeoutError)):
-            return MultimodalProbe("supported", slow, probe_id)
+        # urlopen wraps a failure to connect or send in URLError, a timeout included; a timeout
+        # while waiting for the reply arrives unwrapped, above.
         return MultimodalProbe("inconclusive", f"transport error: {e.reason}", probe_id)
     except Exception as e:                                                 # noqa: BLE001
         return MultimodalProbe("inconclusive", f"{type(e).__name__}: {e}", probe_id)

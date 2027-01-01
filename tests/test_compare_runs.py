@@ -25,6 +25,7 @@ import math
 import random
 import re
 
+import numpy as np
 import pytest
 
 from gbench import cli, compare
@@ -95,9 +96,15 @@ def test_graded_betting_resists_asymmetric_zero_mean_false_winner():
     )
 
 
+def _betting_p(wins):
+    """The p-value written out: 2 / (weighted average of the bets on B)."""
+    stakes = {0.9: 0.75, **dict.fromkeys((0.5, 0.25, 0.1, 0.05, 0.025, 0.01), 0.25 / 6)}
+    return 2 / sum(w * math.prod(1 + c * d for d in wins) for c, w in stakes.items())
+
+
 def test_graded_betting_has_consistent_p_values_and_intervals():
     p, ci = compare.bounded_mean_test([0.25] * 20 + [0.0] * 20)
-    assert p == pytest.approx(2 / 1.225**20)
+    assert p == pytest.approx(_betting_p([0.25] * 20))
     assert p < 0.05 and ci[0] > 0
 
     reverse_p, reverse_ci = compare.bounded_mean_test(
@@ -110,9 +117,8 @@ def test_graded_betting_has_consistent_p_values_and_intervals():
     assert p == 1.0 and ci[0] < 0 < ci[1]
 
     p, ci = compare.bounded_mean_test([1.0] * 10)
-    assert p == pytest.approx(2 / 1.9**10)
+    assert p == pytest.approx(_betting_p([1.0] * 10))
     assert ci[1] == 1.0
-
 
 
 def test_bounded_betting_retains_power_with_both_endpoints():
@@ -128,6 +134,52 @@ def test_bounded_betting_retains_power_with_both_endpoints():
         assert stats["p_value"] < 0.05
         assert 0 < stats["ci95"][0] < stats["ci95"][1] < 100
         assert compare._verdict(stats, stats["p_value"]) == "B higher"
+
+
+def _attempt_mean_differences(rng, n, p_a, p_b, attempts=4):
+    return (rng.binomial(attempts, p_b, n) - rng.binomial(attempts, p_a, n)) / attempts
+
+
+def test_graded_betting_gains_power_and_precision_with_more_questions():
+    # Success rates of 55% and 60%, 4 attempts per question. A single stake of
+    # 0.9 loses evidence with every question here (power 13%, 8%, 2%).
+    rng = np.random.default_rng(11)
+    power, width = [], []
+    for n in (400, 1319, 4326):
+        results = [compare.bounded_mean_test(_attempt_mean_differences(rng, n, 0.55, 0.60))
+                   for _ in range(200)]
+        power.append(np.mean([p < 0.05 and ci[0] > 0 for p, ci in results]))
+        width.append(np.mean([ci[1] - ci[0] for _, ci in results]))
+        assert np.mean([ci[0] <= 0.05 <= ci[1] for _, ci in results]) >= 0.95
+
+    assert power[0] < power[1] <= power[2]
+    assert power[1] >= 0.85 and power[2] >= 0.99
+    assert width[1] < 0.65 * width[0] and width[2] < 0.65 * width[1]
+
+
+@pytest.mark.parametrize("n", [40, 198, 1319])
+def test_graded_betting_false_positives_stay_below_alpha(n):
+    rng = np.random.default_rng(13)
+    improvement = 0.01 * 0.95 / 0.99
+    nulls = {
+        "equal attempts": lambda: _attempt_mean_differences(rng, n, 0.55, 0.55),
+        "asymmetric": lambda: np.where(rng.random(n) < 0.01, -0.95, improvement),
+        # the two means differ between questions and cancel out
+        "mixed means": lambda: _attempt_mean_differences(
+            rng, n, np.resize([0.3, 0.7], n), np.resize([0.7, 0.3], n)),
+    }
+    for name, draw in nulls.items():
+        results = [compare.bounded_mean_test(draw()) for _ in range(400)]
+        assert np.mean([p < 0.05 for p, _ in results]) <= 0.05, name
+        assert np.mean([not ci[0] <= 0 <= ci[1] for _, ci in results]) <= 0.05, name
+
+
+def test_graded_betting_does_not_depend_on_question_order():
+    rng = np.random.default_rng(17)
+    diffs = _attempt_mean_differences(rng, 500, 0.5, 0.6, attempts=3)
+    expected = compare.bounded_mean_test(diffs)
+    for _ in range(5):
+        assert compare.bounded_mean_test(rng.permutation(diffs)) == expected
 
 
 def test_false_positives_under_the_null():
@@ -402,6 +454,36 @@ def test_p_values_are_adjusted_over_the_suites(run, tmp_path):
     assert report["p_adjustment"] == "Holm over 2 suite(s)"
 
 
+@pytest.mark.parametrize("dead_b", [(), range(10, N)],
+                         ids=["some-paired", "none-paired"])
+@pytest.mark.parametrize("wins, p, verdict", [
+    (6, 0.03125, "no clear difference"),
+    (7, 0.015625, "B higher"),
+])
+def test_scored_only_holm_rechecks_fully_scored_suites(
+        run, dead_b, wins, p, verdict):
+    # The other suite looks more significant only because requests failed.
+    # Its fully scored pairs are all ties, if any.
+    a, b = run("a", wrong=range(wins)), run("b")
+    sources = run("c", dead=range(10)), run("d", dead=dead_b)
+    for dest, source in zip((a, b), sources):
+        result = json.loads(next(source.glob("eval_*.json")).read_text())
+        result["eval_name"] = "other"
+        (dest / "eval_other_m_hf.json").write_text(json.dumps(result))
+
+    complete, other = compare_runs(a, b)["suites"]
+    assert other["verdict"] == "no clear difference"
+    assert other["questions_not_fully_scored"] == 10 + len(dead_b)
+    assert complete["questions_not_fully_scored"] == 0
+    assert complete["p_value"] == complete["p_holm"] == p
+    # Doubling p changes the verdict for six wins but leaves seven significant.
+    assert complete["verdict"] == verdict
+    if wins == 6:
+        assert "0.0625" in " ".join(complete["notes"])
+    else:
+        assert complete["notes"] == []
+
+
 def test_repeated_suite_rows_and_notes_identify_the_model_and_format(run):
     a, b = run("a"), run("b")
     for directory in (a, b):
@@ -499,6 +581,90 @@ def test_gpqa_copies_pair_only_with_the_same_question_in_the_same_order():
     row = compare.compare_results(a, b)
     assert not row["comparable"]
     assert "run A has no trace for 10 attempt(s) that run B made" in row["reason"]
+
+
+# --------------------------------------------------------------------------- #
+# Several Perception Test questions about the same video
+# --------------------------------------------------------------------------- #
+def _video_result(sizes, right=(), excluded=()):
+    traces = []
+    for video, size in enumerate(sizes):
+        for question in range(size):
+            i = len(traces)
+            sample = ([], {}, {"sample_id": f"video_{video}/{question}"})
+            traces.append({
+                "sample_key": base.sample_key(sample), "global_idx": i,
+                "is_correct": i in right, "scoring_excluded": i in excluded,
+            })
+    scored = [t for t in traces if base.is_scored(t)]
+    result = {
+        "eval_name": "perception_test", "status": "success",
+        "accuracy": 100 * sum(t["is_correct"] for t in scored) / len(scored),
+        "total_questions": len(traces), "sample_traces": traces,
+        "run_shape": {"suite": "perception_test"}, "scaffold_id": "s",
+    }
+    return result, {}, "eval_perception_test.json"
+
+
+def test_perception_test_groups_the_evidence_but_still_scores_questions():
+    # Eight wins on two videos would give p = 2 / 256 as independent wins.
+    sizes = [4] * 8
+    a, b = _video_result(sizes), _video_result(sizes, range(8))
+    b[0]["sample_traces"].reverse()
+    row = compare.compare_results(a, b)
+    assert (row["questions"], row["b_wins"], row["ties"]) == (32, 8, 24)
+    assert row["score_is_headline"] and row["difference"] == 25.0
+    assert compare._verdict(row, row["p_value"]) == compare.NO_DIFFERENCE
+    assert row["ci95"][0] < 0 < row["ci95"][1]
+    assert row["videos"] == 8 and row["test"] == "video_bounded_betting"
+
+    # Eight wins on eight different videos still use the exact test.
+    sizes = [1] * 32
+    row = compare.compare_results(
+        _video_result(sizes), _video_result(sizes, range(8))
+    )
+    assert row["test"] == "mcnemar_exact" and row["p_value"] == 2 / 256
+
+
+def test_perception_test_unequal_video_sizes_keep_the_question_mean():
+    # Ten videos of four, ten of one. B wins on the forty questions
+    # from the larger videos. A mean of video accuracies would give 50%.
+    sizes = [4] * 10 + [1] * 10
+    a, b = _video_result(sizes), _video_result(sizes, range(40))
+    row = compare.compare_results(a, b)
+    assert row["score_b"] == row["difference"] == 80.0
+    p, (lo, hi) = compare.bounded_mean_test([1.0] * 10 + [0.0] * 10)
+    assert row["p_value"] == pytest.approx(p)
+    assert row["ci95"] == [round(lo * 160, 2), min(100, round(hi * 160, 2))]
+    assert compare._verdict(row, p) == compare.B_HIGHER
+    back = compare.compare_results(b, a)
+    assert back["ci95"] == [-row["ci95"][1], -row["ci95"][0]]
+    assert compare._verdict(back, back["p_value"]) == compare.A_HIGHER
+
+
+def test_perception_test_scored_only_regroups_after_exclusions():
+    sizes = [4] * 8
+    a = _video_result(sizes, excluded=range(8, 32))
+    b = _video_result(sizes, right=range(32))
+    row = compare.compare_results(a, b)
+    clean = row["scored_only"]
+    assert compare._verdict(row, row["p_value"]) == compare.B_HIGHER
+    assert clean["questions"] == 8 and clean["videos"] == 2
+    assert compare._verdict(clean, clean["p_value"]) == compare.NO_DIFFERENCE
+
+
+@pytest.mark.parametrize("videos", [["a"], ["a", "b", "c"]])
+def test_video_ids_must_match_the_paired_questions(videos):
+    with pytest.raises(ValueError, match="one video id per paired question"):
+        compare.paired_statistics([compare.Paired(0, 1, True)] * 2, videos=videos)
+
+
+@pytest.mark.parametrize("key", ["sample_id:/0", "sample_id:video_1/0/part"])
+def test_perception_test_refuses_malformed_video_keys(key):
+    entry = _video_result([2])
+    entry[0]["sample_traces"][0]["sample_key"] = key
+    row = compare.compare_results(entry, entry)
+    assert not row["comparable"] and "video" in row["reason"]
 
 
 # --------------------------------------------------------------------------- #

@@ -4,7 +4,7 @@
 * **Full dataset:** [`Anthropic/BioMysteryBench-full`](https://huggingface.co/datasets/Anthropic/BioMysteryBench-full) (`b5a889c4757214ec9a6ade876b734f920a7799db`, 90 problems, gated `auto`)
 * **Preview dataset:** [`Anthropic/BioMysteryBench-preview`](https://huggingface.co/datasets/Anthropic/BioMysteryBench-preview) (`51c9024021b8989a0cb06ae623b02f90d14c2da3`, 5 problems, gated `auto`)
 * **Sandbox:** Local Docker bioinformatics image `gbench-biomysterybench:b5a889c4` (`--network none`)
-* **Scoring:** 0/1 rubric grading via gBench Gemini judge cascade (`answer_rubric` verbatim + anti-cheat audit)
+* **Scoring:** 0/1 rubric grading via gBench Gemini judge cascade (`answer_rubric` verbatim + anti-cheat audit). A judge reply that does not answer both criteria is left out of the score and counted in `judge_failures`
 
 ## Prerequisites
 

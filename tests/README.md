@@ -50,8 +50,9 @@ image and are opt-in, so they skip where it is not built (CI builds none):
 * `GBENCH_TEST_BFCL_IMAGE=1`: the BFCL harness image
   (`gbench-bfcl:2026.3.23`) against local stub servers;
 * `GBENCH_TEST_LEAN_IMAGE=<tag>`: the putnam_formal Lean kernel tests;
-* the gbench-matharena:b89f2f0a, gbench-multipl-e-src:3025a531 and
-  gbench-livebench:1d1006a0 tests run when that image is present.
+* the gbench-matharena:b89f2f0a, gbench-mathvision:96ba5622,
+  gbench-multipl-e-src:3025a531 and gbench-livebench:1d1006a0 tests run
+  when that image is present.
 
 The quality pillar's isolation tests build a small probe image of their
 own (`FROM python:3.12-slim`), so they need a Docker daemon that can pull

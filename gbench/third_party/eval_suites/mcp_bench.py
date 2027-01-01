@@ -506,23 +506,24 @@ def _network_gateway(network: str) -> Optional[str]:
 
 def container_endpoint(base_url: str, network: str) -> str:
     """The model endpoint as the MCP-Bench container reaches it, ending in /v1. With the host
-    network it is `base_url` itself. On any other network a loopback host (127.0.0.1, localhost,
+    network it is `base_url` itself, except on macOS, where that network is docker's virtual
+    machine's and a loopback host is replaced by host.docker.internal
+    (swebench_common.container_host). On any other network a loopback host (127.0.0.1, localhost,
     0.0.0.0, ::1) is replaced by the network's gateway (`docker network inspect`; 172.17.0.1 for
     docker's default bridge when inspect gives none), where the served model must listen, or by
-    host.docker.internal on macOS (swebench_common.container_host), which reaches a model on
-    127.0.0.1; a user-defined network without a gateway is infra_required. Other hosts are
-    kept."""
+    host.docker.internal on macOS, which reaches a model on 127.0.0.1; a user-defined network
+    without a gateway is infra_required. Other hosts are kept."""
     from urllib.parse import urlsplit, urlunsplit
     endpoint = (base_url or "").rstrip("/")
     if not endpoint.endswith("/v1"):
         endpoint += "/v1"
-    if network == "host":
+    if network == "host" and container_host("127.0.0.1") == "127.0.0.1":
         return endpoint
     parts = urlsplit(endpoint)
     host = (parts.hostname or "").lower()
     if host not in _LOOPBACK_HOSTS:
         return endpoint
-    gateway = _network_gateway(network)
+    gateway = "127.0.0.1" if network == "host" else _network_gateway(network)
     if gateway is None:
         if network != "bridge":
             raise infra_required(
@@ -1026,8 +1027,8 @@ def compute_overall_score(results_json: Any,
 def _relay_bind_host(network: str) -> str:
     """Where a relay of this process listens so that a container on `network` reaches it: the
     network's gateway (`docker network inspect`; host.docker.internal on macOS, listened for on
-    127.0.0.1), or 127.0.0.1 with the host network."""
-    return ("127.0.0.1" if network == "host"
+    127.0.0.1), or 127.0.0.1 with the host network (host.docker.internal on macOS too)."""
+    return (container_host("127.0.0.1") if network == "host"
             else gemini_relay.network_gateway("mcp_bench", network, DOCS_URL))
 
 
@@ -1113,7 +1114,7 @@ class CredentialedServersRelay:
             self._server = _Server((listen_host(self.bind_host), 0), _Handler)
         except OSError as exc:
             raise infra_required("mcp_bench", "gbench's relay to the credentialed-servers "
-                                 f"container could not listen on {self.bind_host} "
+                                 f"container could not listen on {listen_host(self.bind_host)} "
                                  f"({type(exc).__name__}: {exc.strerror or exc}).",
                                  DOCS_URL) from exc
         self._port = self._server.server_address[1]

@@ -95,6 +95,14 @@ GEMINI_SUITES = frozenset({
 #: (each records it: temperature_note, thinking_not_applied_reason).
 LOGPROB_SUITES = frozenset({"mmlu", "wmdp"})
 
+#: Every suite scored from /v1/completions log-probabilities (LOGPROB_SUITES and the pretraining
+#: suites that score through loglikelihood_common). They generate no answer, so the default
+#: --max-output-tokens need not fit --max-model-len. web/src/utils/cliPreview.ts has a copy.
+COMPLETION_LOGPROB_SUITES = LOGPROB_SUITES | {
+    "arc_challenge", "arc_easy", "boolq", "hellaswag", "lambada_openai", "long_context_ppl",
+    "paloma", "piqa", "truthfulqa_mc", "wikitext", "winogrande",
+}
+
 #: Agent suites: their first reply asks for an action, so the request after it (the action's
 #: result going back to the model) is the evidence that the action ran.
 AGENT_SUITES = frozenset({
@@ -390,8 +398,8 @@ def _registry() -> Dict[str, Callable[[Optional[str]], Any]]:
 
     reg: Dict[str, Callable[[Optional[str]], Any]] = {}
     for s in ("agents_last_exam", "bigcodebench", "biomysterybench", "chartography",
-              "complex_constraints", "cybergym", "deepswe", "multipl_e",
-              "officeqa_pro", "ojbench", "perception_test", "programbench", "spider2",
+              "complex_constraints", "cybergym", "deepswe", "mathvision",
+              "multipl_e", "officeqa_pro", "ojbench", "perception_test", "programbench", "spider2",
               "coco_caption", "complexfuncbench", "gaia", "gaia2", "mobilegym",
               "mobilegym_pp", "skillsbench", "swe_atlas_qna",
               "terminal_bench", "terminal_bench_4", "terminal_bench_science", "toolbench",
@@ -449,6 +457,7 @@ def _registry() -> Dict[str, Callable[[Optional[str]], Any]]:
             _mod("harmbench_copyright").require_packages
         ),
         "i18n_translate": lambda _u: _i18n_translate(),
+        "mtob": lambda _u: _call_raises(_mod("mtob")._require_sacrebleu),
         "librispeech_asr": lambda _u: _call_tuple(
             _mod("librispeech_asr").check_normalizer
         ),
