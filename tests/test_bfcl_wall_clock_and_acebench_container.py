@@ -99,15 +99,30 @@ def test_each_part_gets_its_own_bound(monkeypatch):
     assert [t for _f, t, _p in seen] == [90.0, 90.0]
 
 
-def test_the_launcher_stops_a_container_past_its_wall_clock():
+@pytest.fixture
+def docker_calls(monkeypatch):
+    """Record the launcher's docker CLI calls instead of making them: a CI runner for macOS has no
+    docker, and there is no container to stop."""
+    calls = []
+
+    def run(cmd, **kw):
+        assert cmd[0] == "docker", cmd
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+    monkeypatch.setattr(AG.subprocess, "run", run)
+    return calls
+
+
+def test_the_launcher_stops_a_container_past_its_wall_clock(docker_calls):
     t0 = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
         AG._launch([sys.executable, "-c", "import time; time.sleep(60)"], dict(os.environ), 1,
                    "gbench-test-not-a-container")
     assert time.monotonic() - t0 < 30
+    assert docker_calls == [["docker", "kill", "gbench-test-not-a-container"]]
 
 
-def test_a_watch_that_reports_a_problem_stops_the_container(monkeypatch):
+def test_a_watch_that_reports_a_problem_stops_the_container(monkeypatch, docker_calls):
     monkeypatch.setattr(AG, "_WATCH_EVERY_S", 0.2)
     calls = []
 
@@ -119,6 +134,7 @@ def test_a_watch_that_reports_a_problem_stops_the_container(monkeypatch):
         AG._launch([sys.executable, "-c", "import time; time.sleep(60)"], dict(os.environ), None,
                    "gbench-test-not-a-container")
     assert len(calls) == 2 and time.monotonic() - t0 < 30
+    assert docker_calls == [["docker", "kill", "gbench-test-not-a-container"]]
     assert AG._LAUNCH_WATCH.get() is None
 
 
