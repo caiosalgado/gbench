@@ -69,7 +69,6 @@ def _readme_with(*docs: str) -> str:
 # --------------------------------------------------------------------------- #
 def test_roadmap_suites_hold_only_suites_with_no_implementation():
     from gbench.runners.eval_suites import SUITES, ROADMAP_SUITES
-    assert set(ROADMAP_SUITES) == {"lmarena_web_agent"}
     for name in ROADMAP_SUITES:
         assert name not in SUITES
         assert not (SUITE_DIR / f"{name}.py").exists(), name
@@ -81,12 +80,12 @@ def test_named_only_suites_are_registered_but_not_in_evals_all():
     from gbench.runners.eval_suites.canonical_sync import CANONICAL_SYNC
     assert set(E.NAMED_ONLY_SUITES) == {
         "agents_last_exam", "arc_challenge", "arc_easy", "bbh", "biomysterybench",
-        "boolq", "chartography", "complex_constraints", "cybergym", "deepswe",
+        "boolq", "chartography", "complex_constraints", "covost2", "cybergym", "deepswe",
         "fleurs_asr", "gsm8k_base", "hellaswag", "humaneval_base", "lambada_openai",
         "librispeech_asr", "long_context_ppl", "mbpp_base", "mhj", "mmau", "nq_open",
-        "officeqa_pro", "paloma", "perception_test", "piqa", "programbench",
+        "loft_retrieval", "officeqa_pro", "paloma", "perception_test", "piqa", "programbench",
         "spoken_squad", "swe_lancer", "triviaqa", "truthfulqa_mc", "ui_control_osworld",
-        "wikitext", "wildguard", "winogrande",
+        "webarena_verified", "wikitext", "wildguard", "winogrande",
     }
     in_pillars = {s for _, su in E.BUILTIN_PILLARS for s in su}
     for name in E.NAMED_ONLY_SUITES:
@@ -241,9 +240,9 @@ def test_docs_describe_the_named_only_suites():
     readme = _readme_with("docs/eval-suites.md", "docs/cli-reference.md")
     assert "| | `swe_lancer` |" in readme and "| | `ui_control_osworld` |" in readme
     assert "`all` runs every non-named-only built-in suite" in readme
-    para = readme[readme.index("One suite is **deregistered"):][:1200]
-    assert "`lmarena_web_agent`" in para and "`cybergym`" in para
-    assert "`ui_control_osworld`" in para and "`swe_lancer`" in para
+    para = readme[readme.index("Three implemented suites are registered"):][:700]
+    for name in ("ui_control_osworld", "swe_lancer", "webarena_verified"):
+        assert f"`{name}`" in para, name
     for rel in ("docs/evals/swe_lancer.md", "docs/evals/ui_control_osworld.md"):
         text = _read(rel)
         assert "Status: registered, not in `--evals all`" in text, rel

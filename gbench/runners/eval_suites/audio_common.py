@@ -249,16 +249,26 @@ def make_silent_wav_b64(duration_s: float = 0.1, sample_rate: int = TARGET_SAMPL
     return base64.b64encode(wav_bytes).decode("ascii")
 
 
+def make_silent_mp3_b64() -> str:
+    """Create a 0.12 s silent 48 kHz mono MP3 clip encoded as base64."""
+    # 5 MPEG-1 Layer III frames of 32 kbit/s: a header, then zeros (no audio data).
+    return base64.b64encode((b"\xff\xfb\x14\xc0" + bytes(92)) * 5).decode("ascii")
+
+
 def probe_audio_capability(
     base_url: str,
     model_name: str,
     timeout_s: float = 15.0,
+    audio_format: str = "wav",
 ) -> Tuple[bool, str]:
-    """Send a 0.1 s silent WAV probe to verify endpoint `input_audio` support.
+    """Send a 0.1 s silent probe to verify endpoint `input_audio` support.
 
-    Returns (supported, error_reason). Text-only and vision-only endpoints fail
-    closed so audio suites report `infra_required` instead of scoring 0%.
+    `audio_format` is what the suite sends, "wav" or "mp3": an endpoint may take
+    only one of them. Returns (supported, error_reason). Text-only and vision-only
+    endpoints fail closed so audio suites report `infra_required` instead of
+    scoring 0%.
     """
+    clip = make_silent_mp3_b64() if audio_format == "mp3" else make_silent_wav_b64(0.1)
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {"Content-Type": "application/json", **endpoint_auth_headers()}
 
@@ -271,7 +281,7 @@ def probe_audio_capability(
                     {"type": "text", "text": "Reply OK."},
                     {
                         "type": "input_audio",
-                        "input_audio": {"data": make_silent_wav_b64(0.1), "format": "wav"},
+                        "input_audio": {"data": clip, "format": audio_format},
                     },
                 ],
             }
@@ -290,7 +300,7 @@ def probe_audio_capability(
         detail = (resp.text or "").strip().replace("\n", " ")[:240]
         return (
             False,
-            f"Endpoint rejected input_audio probe (HTTP {resp.status_code}): {detail}",
+            f"Endpoint rejected {audio_format} input_audio probe (HTTP {resp.status_code}): {detail}",
         )
     try:
         body = resp.json()

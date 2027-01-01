@@ -190,7 +190,7 @@ def test_progress_expands_audio_filters_licenses_and_tracks_specdec():
         tokenizer="org/m",
         evals=["audio"],
     )
-    assert ProgressTracker(audio_spec).snapshot().total == 4
+    assert ProgressTracker(audio_spec).snapshot().total == 5
 
     all_spec = JobSpec(
         mode="evals",

@@ -867,7 +867,8 @@ def test_suites_that_override_max_tokens_are_known():
     12000 (MCP-Bench llm.planning_tokens, the largest of its per-call caps) and gaia2 16000 per
     agent turn (the ARE paper, arXiv:2509.17158 section 4.1). The last three are applied inside
     their images (mcp_bench_request_policy.py / toolbench_request_policy.py / gaia2_run.py's
-    hooked ARE engine): upstream's request as it is without --thinking, the run's budget with it. lab_bench declares
+    hooked ARE engine): upstream's request as it is without --thinking, the run's budget with it.
+    webarena_verified 4096 (AgentLab's AGENT_4o max_new_tokens), sent by AgentLab in its image. lab_bench declares
     send_max_tokens=False; deepsearch_qa and gdpval declare send_max_tokens=False too.
 
     The subscript probe registers caps assigned into a request dict: scicode sets a max_tokens
@@ -950,7 +951,8 @@ def test_suites_that_override_max_tokens_are_known():
                         "longbench_v2_code", "mathvision", "mcp_bench", "medxpertqa", "mmlu_pro",
                         "mmlu_redux",
                         "mmmu_pro", "multipl_e", "nestful", "ojbench", "omnidocbench", "t_eval",
-                        "toolbench", "vlsbench", "vqa_common", "wildbench"}, sorted(declared)
+                        "toolbench", "vlsbench", "vqa_common", "webarena_verified",
+                        "wildbench"}, sorted(declared)
 
 
 # --------------------------------------------------------------------------- #

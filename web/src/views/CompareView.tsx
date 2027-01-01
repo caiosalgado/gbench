@@ -43,7 +43,7 @@ interface PerfRowKey {
   modelShort: string;
   campaign: string;
   modality: string;
-  batchSize: string;
+  config: string;
 }
 
 interface StressRowKey {
@@ -179,6 +179,25 @@ function classifyPerfKind(rec: SummaryRecord): 'perf' | 'stress' | null {
   return null;
 }
 
+/**
+ * Identity of a serving or throughput configuration. Serving varies by batch size.
+ * Offline throughput varies by input and output length and does not use the batch
+ * size: its results record "N/A" and its failures record the configured value.
+ */
+function perfRowKey(rec: SummaryRecord): PerfRowKey {
+  const benchmarkType = String(rec.benchmark_type ?? 'serving');
+  const modelShort = recordModelShort(rec);
+  const campaign = String(rec.campaign ?? 'default');
+  const isMm = Boolean(rec.multimodal || benchmarkType.endsWith('_multimodal'));
+  const modality = isMm ? 'MM' : 'Text';
+  // Multimodal results also record a measured input length; failures only the nominal one.
+  const config = THROUGHPUT_TYPES.has(benchmarkType)
+    ? `in${rec.input_length_nominal ?? rec.input_length ?? '—'} / out${rec.output_length ?? '—'}`
+    : `batch ${rec.batch_size ?? '—'}`;
+  const key = [benchmarkType, modelShort, campaign, modality, config].join('\u0000');
+  return { key, benchmarkType, modelShort, campaign, modality, config };
+}
+
 export function CompareView({
   availableRuns,
   selectedRunIds,
@@ -272,19 +291,8 @@ export function CompareView({
       const modality = isMm ? 'MM' : 'Text';
 
       if (perfKind === 'perf') {
-        const batchSize =
-          m.batch_size !== undefined && m.batch_size !== null ? String(m.batch_size) : '—';
-        const key = `${benchmarkType}\u0000${modelShort}\u0000${campaign}\u0000${modality}\u0000${batchSize}`;
-        if (!perfRowMap.has(key)) {
-          perfRowMap.set(key, {
-            key,
-            benchmarkType,
-            modelShort,
-            campaign,
-            modality,
-            batchSize,
-          });
-        }
+        const row = perfRowKey(m);
+        if (!perfRowMap.has(row.key)) perfRowMap.set(row.key, row);
       } else if (perfKind === 'stress') {
         const key = `${benchmarkType}\u0000${modelShort}\u0000${campaign}\u0000${modality}`;
         if (!stressRowMap.has(key)) {
@@ -312,7 +320,7 @@ export function CompareView({
       a.campaign.localeCompare(b.campaign) ||
       a.modality.localeCompare(b.modality) ||
       a.modelShort.localeCompare(b.modelShort) ||
-      a.batchSize.localeCompare(b.batchSize),
+      a.config.localeCompare(b.config, undefined, { numeric: true }),
   );
   const stressRows = Array.from(stressRowMap.values()).sort(
     (a, b) =>
@@ -342,21 +350,9 @@ export function CompareView({
     row: PerfRowKey,
   ): SummaryRecord | undefined {
     if (!run) return undefined;
-    return getRunRecords(run).find((m) => {
-      if (classifyPerfKind(m) !== 'perf') return false;
-      const bt = String(m.benchmark_type ?? 'serving');
-      const isMm = Boolean(m.multimodal || bt.endsWith('_multimodal'));
-      const mod = isMm ? 'MM' : 'Text';
-      const batch =
-        m.batch_size !== undefined && m.batch_size !== null ? String(m.batch_size) : '—';
-      return (
-        bt === row.benchmarkType &&
-        recordModelShort(m) === row.modelShort &&
-        String(m.campaign ?? 'default') === row.campaign &&
-        mod === row.modality &&
-        batch === row.batchSize
-      );
-    });
+    return getRunRecords(run).find(
+      (m) => classifyPerfKind(m) === 'perf' && perfRowKey(m).key === row.key,
+    );
   }
 
   function findStressRecord(
@@ -867,7 +863,7 @@ export function CompareView({
                                   {row.benchmarkType} · {row.campaign} ({row.modality})
                                 </div>
                                 <div className="text-[10px] text-[var(--ink-secondary)]">
-                                  {row.modelShort || 'default model'} · batch {row.batchSize}
+                                  {row.modelShort || 'default model'} · {row.config}
                                 </div>
                               </td>
                               {runs.map((r, idx) => {

@@ -40,15 +40,10 @@ def test_suites_registration():
     from gbench.runners.evals import builtin_all_suites
     assert "terminal_bench" in SUITES
     assert "copilot_bench_swe" in SUITES
-    # DEREGISTERED / roadmap-only (see docs/evals_roadmap.md): no implementation yet, so they must
-    # NOT appear in the registry or `--evals all`:
-    #   lmarena_web_agent -> canonical WebArena (never built)
-    for name in ("lmarena_web_agent",):
-        assert name not in SUITES, f"{name} is roadmap-only and must not be registered"
     # Implemented, but their prerequisites are missing on most hosts (/dev/kvm; a task image
     # upstream no longer builds; or large local data/binaries): registered and runnable when named,
     # left out of `--evals all`, and each hard-errors infra_required naming what is missing.
-    for name in ("ui_control_osworld", "swe_lancer", "cybergym"):
+    for name in ("ui_control_osworld", "swe_lancer", "cybergym", "webarena_verified"):
         assert name in SUITES and name not in builtin_all_suites(), name
 
 
@@ -100,9 +95,8 @@ def test_copilot_bench_swe_hard_errors_on_missing_prereqs():
 
 
 def test_sample_loaders_and_eval_matchers():
-    # OSWorld + WebArena: the single-shot keyword loaders/matchers were removed. OSWorld is now the
-    # canonical execution harness (see tests/test_ui_control_osworld.py); WebArena (formerly
-    # lmarena_web_agent) is DEREGISTERED, roadmap-only pending its canonical harness (docs/evals_roadmap.md).
+    # OSWorld + WebArena: the single-shot keyword loaders/matchers were removed. Both now run their
+    # canonical harness (tests/test_ui_control_osworld.py, tests/test_webarena_verified.py).
 
     # SWE-bench Verified (now execution-scored): check the loader + shared patch extractor. The
     # loader only accepts rows that look like the pinned split (500 rows with the v5 harness

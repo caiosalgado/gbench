@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import calendar
 import contextvars
+import email.utils
 import functools
 import hashlib
 import http.client
@@ -1589,6 +1591,7 @@ RENAMED_SUITES: Dict[str, str] = {
     "loft_x_arxiv": "loft_scifact",
     "culer": "longbench_v2_code",
     "nexus_function_calling": "nexusraven_api_eval",
+    "lmarena_web_agent": "webarena_verified",
 }
 
 #: Deregistered suites that are planned in docs/evals_roadmap.md, name -> roadmap entry: suites
@@ -1596,9 +1599,7 @@ RENAMED_SUITES: Dict[str, str] = {
 #: one on the command line is an error that points at its roadmap entry instead of an
 #: unknown-suite error. An implemented suite whose prerequisite a host lacks is registered and
 #: hard-errors infra_required instead (see evals.NAMED_ONLY_SUITES).
-ROADMAP_SUITES: Dict[str, str] = {
-    "lmarena_web_agent": "#1",
-}
+ROADMAP_SUITES: Dict[str, str] = {}
 
 
 def roadmap_suite_error(name: str) -> str:
@@ -2007,6 +2008,7 @@ RUN_SHAPING_GLOBAL_ENV: Dict[str, str] = {
 #: pattern for every suite (temperature_env_var) and needs no entry.
 RUN_SHAPING_SUITE_ENV: Dict[str, Dict[str, str]] = {
     "copilot_bench_swe": {"GBENCH_COPILOT_BENCH_SWE_MODE": "prompt"},
+    "covost2": {"GBENCH_COVOST2_LANGS": "dataset"},
     "deepswe": {"GBENCH_DEEPSWE_DATASET_DIR": "dataset", "GBENCH_DEEPSWE_ALLOW_SAMPLE": "dataset"},
     "fleurs_asr": {"GBENCH_FLEURS_LANGS": "dataset"},
     "programbench": {"GBENCH_PROGRAMBENCH_STEP_LIMIT": "prompt",
@@ -2063,6 +2065,7 @@ RUN_SHAPING_SUITE_ENV: Dict[str, Dict[str, str]] = {
     "ui_control_osworld": {"GBENCH_OSWORLD_DOMAIN": "dataset", "GBENCH_OSWORLD_MAX_STEPS": "prompt",
                            "GBENCH_OSWORLD_LIMIT": "dataset", "GBENCH_OSWORLD_TEST_META": "dataset",
                            "GBENCH_OSWORLD_OBS_TYPE": "prompt"},
+    "webarena_verified": {"GBENCH_WEBARENA_SITES": "dataset"},
     # tau2 and tau3 share tau_common's knobs (USER_LLM / EVAL_LLM select a Gemini model for the
     # user simulator and the NL judge)
     "tau2": {"GBENCH_TAU2_NUM_TRIALS": "dataset", "GBENCH_TAU2_MAX_STEPS": "prompt",
@@ -2215,7 +2218,7 @@ NON_RUN_SHAPING_ENV: Dict[str, str] = {
         "GBENCH_TAU2_BENCH_SRC", "GBENCH_TAU2_IMAGE", "GBENCH_TAU2_LLM_BACKOFF",
         "GBENCH_TAU_SANDBOX_MAX_AGE_H", "GBENCH_TOOLBENCH_IMAGE", "GBENCH_UI_CONTROL_OSWORLD_IMAGE",
         "GBENCH_UI_CONTROL_OSWORLD_TASK_IMAGE", "GBENCH_UI_CONTROL_OSWORLD_TIMEOUT_S",
-        "GBENCH_WILDCLAWBENCH_HOST_DIR", "GBENCH_WILDCLAWBENCH_IMAGE",
+        "GBENCH_WEBARENA_WIKIPEDIA_DIR", "GBENCH_WILDCLAWBENCH_HOST_DIR", "GBENCH_WILDCLAWBENCH_IMAGE",
         "GBENCH_WILDCLAWBENCH_JUDGE_PORT", "GBENCH_WILDCLAWBENCH_JUDGE_REQUEST_TIMEOUT_S",
         "GBENCH_WILDCLAWBENCH_PARALLEL", "GBENCH_WILDCLAWBENCH_SKIP_KEY_VALIDATION",
         "GBENCH_WILDCLAWBENCH_TASK_ENDPOINT", "GBENCH_WILDCLAWBENCH_TASK_HOST",
@@ -3980,6 +3983,32 @@ async def _replay_or_send(journal: Any, at: Tuple[int, int, int], request: Dict[
     return reply
 
 
+#: The longest wait before a chat request is tried again, in seconds (plus up to 1 s of jitter).
+#: With three attempts, a server that never recovers holds a request for two such waits at most.
+_REQUEST_RETRY_CAP_S = 30.0
+
+
+def _request_retry_delay_s(status: int, retry_after: Optional[str],
+                           attempt: int) -> Optional[float]:
+    """Seconds to wait before trying a chat request again after HTTP `status`, or None when the
+    same request would fail again (a 4xx other than 408, 425 and 429). The wait is a growing
+    backoff (1 s, 2 s, ...) or the server's `Retry-After` (seconds or an HTTP date) if that is
+    longer, plus up to 1 s of jitter so requests that failed together do not return together."""
+    if status < 500 and status not in (408, 425, 429):
+        return None
+    asked = 0.0
+    value = (retry_after or "").strip()
+    if re.fullmatch(r"[0-9]+", value):
+        asked = float(value)
+    elif value:
+        try:
+            when = email.utils.parsedate_to_datetime(value)
+            asked = calendar.timegm(when.utctimetuple()) - time.time()
+        except (TypeError, ValueError, OverflowError):      # not a date: use the backoff
+            pass
+    return min(_REQUEST_RETRY_CAP_S, max(asked, 2.0 ** attempt)) + random.random()
+
+
 async def _send_single_request(
     session: aiohttp.ClientSession,
     api_url: str,
@@ -4023,6 +4052,7 @@ async def _send_single_request(
         # after a "prompt too long" 400 must not use up the attempts a flaky network needs.
         attempt, context_retries = 0, 0
         while attempt < 3:
+            retry_delay = 0.0
             try:
                 body = payload
                 if _has_media_file(messages):
@@ -4176,6 +4206,11 @@ async def _send_single_request(
                         # Kept as the request's error, so a failed request names its cause.
                         last_error = f"HTTP {resp.status}: {err[:200]}"
                         logger.warning(f"HTTP {resp.status} on eval request: {err[:200]}")
+                        delay = _request_retry_delay_s(
+                            resp.status, resp.headers.get("Retry-After"), attempt)
+                        if delay is None:
+                            return Reply(None, None, None, None, last_error)
+                        retry_delay = delay
             except asyncio.TimeoutError:
                 # Distinct from any other failure: a timeout means the generation was still
                 # running, so it is the LONG answers that get dropped - exactly the ones the
@@ -4197,6 +4232,9 @@ async def _send_single_request(
                     logger.warning(f"Request exception on attempt {attempt+1}: {e}")
                 await asyncio.sleep(0.5 * (attempt + 1))
             attempt += 1
+            if retry_delay and attempt < 3:
+                # The slot stays taken: a throttled server gets fewer requests, not the next ones.
+                await asyncio.sleep(retry_delay)
         return Reply(None, None, None, None, last_error)
 
 
@@ -4223,6 +4261,25 @@ def endpoint_harness_error(status: Optional[str], error: Any) -> Optional[Dict[s
     if kind is None:
         return None
     return {"kind": kind, "detail": redact_text(str(error or "no reply"))[:300]}
+
+
+def reply_harness_error(reply: Reply) -> Optional[Tuple[str, Dict[str, str]]]:
+    """The status and the harness error of a sample's later request that brought no reply, as
+    run_eval_suite has them for the first one, or None."""
+    if reply.text is None:
+        error = str(reply.error or "no reply")
+        if error.startswith(OVER_CONTEXT_ERROR):
+            status = "OVER_CONTEXT"
+        elif classify_reply(reply) == "request_timeout":
+            status = "TIMEOUT"
+        else:
+            status = "FAILED"
+        return status, endpoint_harness_error(status, error) or {}
+    if reply.parser_event == SERVER_PARSER_TEXT_LOST:
+        detail = SERVER_PARSER_TEXT_LOST_DETAIL.format(n=int(reply.completion_tokens or 0))
+        return "SERVER_PARSER_TEXT_LOST", {"kind": SERVER_PARSER_TEXT_LOST,
+                                           "detail": detail[:300]}
+    return None
 
 
 def is_scored(trace: Dict[str, Any]) -> bool:

@@ -115,7 +115,8 @@ so the classification is done where the token ids pass: gBench's relay
   `empty_responses` / `empty_after_reasoning` are kept as before. See "agent_dojo and the tool-call
   token" below for why `tool_call_dropped` is a parser artifact even though AgentDojo declares
   tools.
-- **Agentic suites behind gBench's relay** (multi_swe_bench, swe_bench_live): the relay counts the
+- **Agentic suites behind gBench's relay** (multi_swe_bench, swe_bench_live, and
+  webarena_verified, whose relay record is `model_endpoint_relay`): the relay counts the
   reply choices that carry reasoning but neither content nor a tool call
   (`relay.replies_empty_after_reasoning`), and splits the ones that stopped on their own into
   `relay.replies_answer_in_thinking`, `relay.replies_tool_call_dropped` and

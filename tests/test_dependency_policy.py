@@ -227,6 +227,16 @@ def test_every_host_side_import_is_declared_or_explained():
                          f"(declare it, or explain it in EXPLAINED): {missing}")
 
 
+def test_the_analysis_code_imports_only_base_dependencies():
+    base = _declared()
+    missing = {}
+    for module, where in _third_party_imports().items():
+        used = [w for w in where if w.startswith("gbench/analysis/")]
+        if used and _norm(_IMPORT_TO_DIST.get(module, module)) not in base:
+            missing[module] = used
+    assert not missing, f"gbench/analysis/ must work without any extra: {missing}"
+
+
 def test_the_explained_list_has_no_stale_entry():
     imported = _third_party_imports()
     declared = _declared("evals", "omnidocbench", "web", "mcp")

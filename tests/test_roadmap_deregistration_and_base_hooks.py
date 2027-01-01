@@ -15,8 +15,8 @@
 
 """Deregistration, renames, cache isolation, the base-runner hooks and the shared docs.
 
-  * cybergym is deregistered like lmarena_web_agent: not registered, and `--evals <name>` for
-    any ROADMAP_SUITES entry exits with an error naming docs/evals_roadmap.md.
+  * `--evals <name>` for any ROADMAP_SUITES entry exits with an error naming
+    docs/evals_roadmap.md.
   * culer -> longbench_v2_code and nexus_function_calling -> nexusraven_api_eval: old names
     resolve with a warning, old temperature and knob variables are deprecated aliases, and
     --eval-limit draws the same rows.
@@ -48,7 +48,8 @@ REPO = Path(__file__).resolve().parents[1]
 SUITE_DIR = REPO / "gbench" / "runners" / "eval_suites"
 DOCS = REPO / "docs" / "evals"
 
-RENAMES = {"culer": "longbench_v2_code", "nexus_function_calling": "nexusraven_api_eval"}
+RENAMES = {"culer": "longbench_v2_code", "nexus_function_calling": "nexusraven_api_eval",
+           "lmarena_web_agent": "webarena_verified"}
 PRE_RENAME_SEEDS = {"longbench_v2_code": "culer", "nexusraven_api_eval": "nexus_function_calling"}
 
 
@@ -98,7 +99,7 @@ def _runner_cfg(tmp_path, evals):
 
 
 # --------------------------------------------------------------------------- #
-# promotion: cybergym landed as a canonical named-only suite; lmarena_web_agent stays roadmap-only
+# promotion: cybergym and webarena_verified landed as canonical named-only suites
 # --------------------------------------------------------------------------- #
 def test_cybergym_is_registered_as_named_only():
     from gbench.runners.eval_suites import SUITES, ROADMAP_SUITES
@@ -115,23 +116,30 @@ def test_cybergym_is_registered_as_named_only():
 def test_roadmap_suites_are_the_deregistered_roadmap_entries():
     from gbench.runners.eval_suites import SUITES, ROADMAP_SUITES
     roadmap = (REPO / "docs" / "evals_roadmap.md").read_text(encoding="utf-8")
-    assert set(ROADMAP_SUITES) == {"lmarena_web_agent"}
     for name, entry in ROADMAP_SUITES.items():
         assert name not in SUITES, name
         assert f"### {entry}: `{name}`" in roadmap, name
 
 
-@pytest.mark.parametrize("name", ["lmarena_web_agent"])
-def test_resolving_a_roadmap_suite_names_the_roadmap(name):
+@pytest.fixture
+def planned_suite(monkeypatch):
+    """A suite that is only on the roadmap; at the moment none is."""
+    from gbench.runners.eval_suites import ROADMAP_SUITES
+    monkeypatch.setitem(ROADMAP_SUITES, "planned_suite", "#1")
+    return "planned_suite"
+
+
+def test_resolving_a_roadmap_suite_names_the_roadmap(planned_suite):
     from gbench.runners.eval_suites import resolve_suite_name
+    name = planned_suite
     with pytest.raises(ValueError, match=r"docs/evals_roadmap\.md") as err:
         resolve_suite_name(name)
     assert name in str(err.value)
 
 
-@pytest.mark.parametrize("name", ["lmarena_web_agent"])
-def test_cli_exits_with_the_roadmap_error_not_an_unknown_suite(name, capsys):
+def test_cli_exits_with_the_roadmap_error_not_an_unknown_suite(planned_suite, capsys):
     from gbench import cli
+    name = planned_suite
     with pytest.raises(SystemExit) as ex:
         cli.main(["--remote-endpoint", "http://127.0.0.1:1/v1", "--tokenizer", "t",
                   "--max-output-tokens", "1024", "--evals", f"mmlu,{name}"])

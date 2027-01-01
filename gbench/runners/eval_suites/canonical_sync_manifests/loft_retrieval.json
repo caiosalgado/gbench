@@ -1,0 +1,8 @@
+{
+  "synced": "2026-12-30",
+  "upstream": "github.com/google-deepmind/loft (Apache-2.0), text retrieval, 13 datasets",
+  "revision": "219f68e470260c22fc53cc8cc2416b78313db774",
+  "dataset": "LOFT's 13 text-retrieval bundles (gs://loft-bench/retrieval/*.zip), 128k, test split; the texts of fiqa, msmarco, quora and webis_touche2020 from BEIR's archives, as LOFT's preprocess.py",
+  "checksum": "sha256:eca61a98262434a1d258afc68819edc44a3f8c4e38f0a0fd24ad5f5ce79d892b (arguana.zip; the other 12 bundles, and the texts taken from each BEIR archive, are pinned by sha256 in DATASETS and _BEIR in loft_retrieval.py), all checked on every run",
+  "method": "retrieval_<dataset>_128k_test:few_shot_with_cot prompts as LOFT's registry renders them (byte-identical for all 1,144 queries); TopiOCQA turn by turn, after the model's own replies; temperature 0.0, top_p 1.0 and no max_tokens; LOFT's extract_prediction; Recall@1, or MRecall@2 (hotpotqa), @5 (musique, qampari) and @3 (quest); headline = mean over the datasets"
+}
