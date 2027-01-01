@@ -50,6 +50,22 @@ describe('telemetryParser SpecDec', () => {
     expect(parsed.latestError).toContain('CUDA out of memory');
   });
 
+  it.each([
+    // Every request came back empty: the configuration failed with no request errors.
+    'Serving config produced no usable latency samples for m batch=8 mm=False: ' +
+      'all requests returned EMPTY (0-token) completions (ok=0, empty=64, error=0).',
+    'Eval mmlu failed: HTTP 500 error from the endpoint',
+  ])('counts the ERROR line "%s"', (message) => {
+    const parsed = parse([log(message, 'ERROR')]);
+    expect(parsed.errorCount).toBe(1);
+    expect(parsed.latestError).toBe(message);
+    expect(parsed.milestones.map((m) => m.level)).toEqual(['error']);
+  });
+
+  it('does not count an INFO line that reports zero errors', () => {
+    expect(parse([log('64 ok, 0 errors')]).errorCount).toBe(0);
+  });
+
   it('ignores malformed lines and tolerates a result before its start line', () => {
     const parsed = parse(['', '   ', '{not a log line', 'x'.repeat(20000), SAVED, RUNNING]);
     expect(parsed.errorCount).toBe(0);

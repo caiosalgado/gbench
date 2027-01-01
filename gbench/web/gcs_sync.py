@@ -1106,7 +1106,12 @@ class GcsSyncManager:
         limit: int = 50,
         max_bytes: int = _MAX_TRACE_FILE_BYTES,
     ) -> Dict[str, Any]:
-        """Lazy-load paginated sample_traces for a suite with size guard."""
+        """Lazy-load paginated sample_traces for a suite with size guard.
+
+        The file names only narrow the search: eval_mmlu_* also matches
+        mmlu_pro and every model of the run. An oversized candidate is never
+        read, so it raises ValueError only when no other candidate matches.
+        """
         clean_id = validate_run_id(run_id)
         clean_suite = validate_run_id(suite).lower()
         entry = self._find_run_entry(clean_id)
@@ -1114,6 +1119,7 @@ class GcsSyncManager:
             raise FileNotFoundError(f"run {clean_id!r} not found")
 
         payload: Optional[Dict[str, Any]] = None
+        oversized: Optional[str] = None
         local_path = entry.get("local_path")
         if local_path and Path(local_path).is_dir():
             rdir = Path(local_path)
@@ -1122,9 +1128,10 @@ class GcsSyncManager:
                 if target.is_symlink() or not target.is_file():
                     continue
                 if target.stat().st_size > max_bytes:
-                    raise ValueError(
+                    oversized = oversized or (
                         f"trace file {target.name} exceeds {max_bytes} bytes"
                     )
+                    continue
                 data = _read_json_safe(target)
                 if data is None:
                     continue
@@ -1155,14 +1162,16 @@ class GcsSyncManager:
                         isinstance(blob_size, int)
                         and blob_size > max_bytes
                     ):
-                        raise ValueError(
-                            f"trace blob {blob.name} exceeds {max_bytes}"
+                        oversized = oversized or (
+                            f"trace blob {blob.name} exceeds {max_bytes} bytes"
                         )
+                        continue
                     raw = blob.download_as_bytes()
                     if len(raw) > max_bytes:
-                        raise ValueError(
-                            f"trace blob {blob.name} exceeds {max_bytes}"
+                        oversized = oversized or (
+                            f"trace blob {blob.name} exceeds {max_bytes} bytes"
                         )
+                        continue
                     try:
                         data = _sanitize_nonfinite(
                             json.loads(raw.decode("utf-8"))
@@ -1179,6 +1188,8 @@ class GcsSyncManager:
                         break
 
         if payload is None:
+            if oversized is not None:
+                raise ValueError(oversized)
             raise FileNotFoundError(
                 f"no eval result for suite {clean_suite!r} in run {clean_id!r}"
             )

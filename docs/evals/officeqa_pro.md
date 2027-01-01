@@ -8,6 +8,19 @@
   * `pro_v2`: `databricks/officeqa-pro-v2` @ `65a2b315780417bc50d7bfe6e5bdb904e63fda65` (90 questions)
 * **Tools:** In-process read-only grounded corpus tools (`list_files`, `search_corpus`, `read_file`) + AST-validated `python_calc`
 
+## Corpus tools
+
+* `search_corpus` finds plain text (not a regex), ignores case, and returns one hit per file in file
+  name order: 10 files by default, at most 50. An optional `pattern` limits it to matching file names,
+  with the same rule as `list_files` (`*1960*` searches the 1960 bulletins).
+* When more files match, `search_corpus` ends with a line naming the next one (raise `max_results`
+  or use `pattern` to go on), and `list_files`, which lists at most 200 names, ends with the number
+  left out.
+
+Until 2026-12-26 both tools stopped without saying so, `search_corpus` had no `pattern`, and its
+description promised a regex search. The tools are gBench's own and the model reads their output, so
+older scores are not strictly comparable with new ones.
+
 ## Scoring
 
 Each reply is scored by upstream's `reward.py`, vendored unchanged in `_officeqa_vendor`. The relative

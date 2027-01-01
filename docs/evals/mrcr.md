@@ -26,9 +26,9 @@ the answer character for character. A near-copy with a grade of 0.99 (a missing 
   estimate fits, because an over-window row sent to the server would score 0.
 - The window comes from the server (`GET /v1/models`): the `max_model_len` of the entry whose id
   is the model under test (matched as `--served-model-id` / `--models` are), never the first entry
-  of an endpoint that serves several models. `GBENCH_MRCR_WINDOW` (tokens) overrides it, and is
-  required when the server reports none for that model; otherwise the suite stops with an error
-  instead of sending rows blind.
+  of an endpoint that serves several models. `GBENCH_MRCR_WINDOW` (tokens) overrides it. When the
+  server reports none for that model, `GBENCH_MRCR_WINDOW` or `--max-model-len` is required;
+  otherwise the suite stops with an error instead of sending rows blind.
 - The skip happens before `--eval-limit` draws its subset, and the subset is stratified over
   (needles, bin), so a subset only contains rows that fit.
   The run logs its planned workload at its start and records it as `eval_limit_plan`.

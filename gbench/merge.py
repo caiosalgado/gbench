@@ -166,6 +166,26 @@ def _group(found) -> Dict[Tuple[str, str, str], List[Tuple[Dict[str, Any], Dict[
     return groups
 
 
+def _suite_sources(sources: Dict[Tuple[str, str, str], List[str]], *,
+                   sharded: bool) -> Dict[str, Any]:
+    """Index the source files by suite, keeping each model and format together."""
+    groups: Dict[str, list] = {}
+    for (suite, model, fmt), files in sources.items():
+        entry = {"model_short": model, "format": fmt, "files": files}
+        if sharded:
+            entry["shards"] = len(files)
+        groups.setdefault(suite, []).append(entry)
+    suites: Dict[str, Any] = {}
+    for suite, entries in groups.items():
+        if len(entries) > 1:
+            suites[suite] = {"configurations": entries}
+        else:
+            # Preserve the original metadata for a suite run just once.
+            files = entries[0]["files"]
+            suites[suite] = {"shards": len(files), "files": files} if sharded else files[0]
+    return suites
+
+
 def _check_output_names(results: Iterable[Tuple[str, Dict[str, Any]]]) -> None:
     """Distinct (suite, model, format) groups can map to the same output file."""
     seen: Dict[Path, str] = {}
@@ -658,7 +678,7 @@ def merge_and_finish(suite: str, results: List[Dict[str, Any]],
 
     The step is taken over each shard alone first. If that does not give the
     shard's own score, another version of the suite wrote it: a MergeError."""
-    from .runners.eval_suites.base import add_comparability_reason
+    from .runners.eval_suites.base import SELF_JUDGE_REASON, add_comparability_reason
     from .runners.evals import MIXED_REPLIES_REASON
 
     def over(shards: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -686,9 +706,10 @@ def merge_and_finish(suite: str, results: List[Dict[str, Any]],
     finally:
         if shard is not None:
             os.environ["GBENCH_SHARD"] = shard
-    # The eval runner adds this reason after `finish`.
-    if any(MIXED_REPLIES_REASON in str(r.get("leaderboard_comparable_reason")) for r in results):
-        add_comparability_reason(merged, MIXED_REPLIES_REASON)
+    # The eval runner adds these reasons after `finish`.
+    for reason in (MIXED_REPLIES_REASON, SELF_JUDGE_REASON):
+        if any(reason in str(r.get("leaderboard_comparable_reason")) for r in results):
+            add_comparability_reason(merged, reason)
     left = {k: v for k, v in merged.pop("merge_unreconciled_fields", {}).items()
             if k not in merged}
     if left:
@@ -752,6 +773,13 @@ def merge_suite(suite: str, results: List[Dict[str, Any]]) -> Dict[str, Any]:
     else:
         merged = generic_merge(suite, results)
         for r in results:
+            # A lost trace can leave a shard's accuracy unchanged but change its
+            # weight in the union. A suite's own merge may count other units.
+            total = r.get("total_questions")
+            saved = len(r["sample_traces"])
+            if isinstance(total, int) and total > saved:
+                raise MergeError(f"{suite}: shard {_shard_label(r)} reports total_questions="
+                                 f"{total} but saved only {saved} trace(s); re-run the shard")
             if r.get("accuracy") is None and _scored_count(r["sample_traces"])[1]:
                 raise MergeError(f"{suite}: a shard has scored replies and no score, so its "
                                  "headline needs the suite's own merge_shards: "
@@ -791,7 +819,8 @@ def merge_runs(dirs: List[Path], out_dir: Path, *, dry_run: bool = False,
     groups = _group(found)
     out_dir = Path(out_dir)
     planned: List[Tuple[str, Dict[str, Any]]] = []
-    merged_meta: Dict[str, Any] = {"merged_from": [str(Path(d)) for d in dirs], "suites": {}}
+    merged_meta: Dict[str, Any] = {"merged_from": [str(Path(d)) for d in dirs]}
+    sources: Dict[Tuple[str, str, str], List[str]] = {}
     commits = {json.dumps(m.get("gbench"), sort_keys=True) for _r, m, _p in found
                if isinstance(m, dict) and m.get("gbench") is not None}
     if len(commits) == 1:
@@ -806,7 +835,7 @@ def merge_runs(dirs: List[Path], out_dir: Path, *, dry_run: bool = False,
         merged["merged_from"] = [str(e[2]) for e in ordered]
         suite, model, fmt = key
         planned.append((f"eval_{suite}_{model}_{fmt}.json", merged))
-        merged_meta["suites"][suite] = {"shards": n, "files": merged["merged_from"]}
+        sources[key] = merged["merged_from"]
     _check_output_names(planned)
     if dry_run:
         for name, _m in planned:
@@ -824,6 +853,7 @@ def merge_runs(dirs: List[Path], out_dir: Path, *, dry_run: bool = False,
         written.append(path)
         logger.info("merged %d shards of %s into %s", merged["merged_shards"],
                     merged.get("eval_name") or name, path)
+    merged_meta["suites"] = _suite_sources(sources, sharded=True)
     merged_meta.update(_collect_child_metadata(found, [m for _n, m in planned]))
     write_redacted_json(out_dir / "metadata.json", merged_meta)
     return written
@@ -857,14 +887,14 @@ def union_runs(dirs: List[Path], out_dir: Path, *, dry_run: bool = False, unique
                          + ", ".join(sharded[:5]))
     out_dir = Path(out_dir)
     planned: List[Tuple[str, Dict[str, Any], Path]] = []
-    seen: Dict[Tuple[str, str, str], Path] = {}
+    sources: Dict[Tuple[str, str, str], List[str]] = {}
     for key, entries in sorted(_group(found).items()):
         if len(entries) > 1:
             raise MergeError(f"{key[0]} ({key[1]}, {key[2]}) appears in more than one run: "
                              + ", ".join(str(e[2]) for e in entries)
                              + "; keep one result per suite before joining")
         result, _meta, path = entries[0]
-        seen[key] = path
+        sources[key] = [str(path)]
         planned.append((path.name, result, path))
     _check_output_names((name, result) for name, result, _ in planned)
     if dry_run:
@@ -909,13 +939,13 @@ def union_runs(dirs: List[Path], out_dir: Path, *, dry_run: bool = False, unique
     commits = {json.dumps(m.get("gbench"), sort_keys=True) for _r, m, _p in found
                if isinstance(m, dict) and m.get("gbench") is not None}
     meta: Dict[str, Any] = {"joined_from": [str(Path(d)) for d in dirs],
-                            "suites": {k[0]: str(p) for k, p in seen.items()}}
+                            "suites": _suite_sources(sources, sharded=False)}
     meta.update(_collect_child_metadata(found, results))
     if len(commits) == 1:
         meta["gbench"] = json.loads(commits.pop())
     elif commits:
-        meta["gbench_commits"] = sorted(json.loads(c).get("commit") if c != "null" else None
-                                        for c in commits)
+        meta["gbench_commits"] = sorted(
+            (json.loads(c).get("commit") for c in commits), key=_sort_key)
     if extra_failures:
         meta["suites_without_result"] = sorted(str(r.get("eval_name")) for r in extra_failures)
     meta.update(extra_metadata or {})

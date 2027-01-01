@@ -214,7 +214,7 @@ SUITE_LICENSES: Dict[str, SuiteLicenseInfo] = {
     # 9. AUDIO & SPEECH UNDERSTANDING
     "fleurs_asr": _lic("cc-by-4.0", "permissive"),
     "librispeech_asr": _lic("cc-by-4.0", "permissive"),
-    "mmau": _lic("undeclared", "undeclared"),
+    "mmau": _lic("cc-by-nc-4.0", "non-commercial"),
     "spoken_squad": _lic("undeclared", "undeclared"),
 }
 

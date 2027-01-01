@@ -25,26 +25,10 @@ import functools
 from typing import Any, Dict, List, Optional
 
 from gbench.runners.eval_suites import RENAMED_SUITES
-from gbench.smoke import GEMINI_SUITES, LOGPROB_SUITES
+from gbench.smoke import COMPLETION_LOGPROB_SUITES, GEMINI_SUITES
 from gbench.web.cli_contract import discover_catalog
 
 _GUIDES = "https://github.com/google-deepmind/gbench/blob/main/docs/evals"
-
-#: Scored from /v1/completions log-probabilities: smoke.LOGPROB_SUITES and the
-#: pretraining suites that score through loglikelihood_common.
-_COMPLETION_LOGPROBS = LOGPROB_SUITES | {
-    "arc_challenge",
-    "arc_easy",
-    "boolq",
-    "hellaswag",
-    "lambada_openai",
-    "long_context_ppl",
-    "paloma",
-    "piqa",
-    "truthfulqa_mc",
-    "wikitext",
-    "winogrande",
-}
 
 
 @functools.lru_cache(maxsize=1)
@@ -59,7 +43,7 @@ def _requires(suite: Dict[str, Any]) -> List[str]:
         "docker_network_per_task": suite["per_task_network"],
         "gated_dataset_access": suite["gated"],
         "gemini_api_key": suite["name"] in GEMINI_SUITES,
-        "completions_logprobs": suite["name"] in _COMPLETION_LOGPROBS,
+        "completions_logprobs": suite["name"] in COMPLETION_LOGPROB_SUITES,
         "tool_calling": suite["tool_calling"],
     }
     return [name for name, needed in declared.items() if needed]

@@ -79,7 +79,7 @@ def test_every_suite_scored_by_loglikelihood_requires_logprobs():
         if path.stem != "loglikelihood_common"
         and any(s in path.read_text(encoding="utf-8") for s in scorers)
     }
-    assert found <= catalog._COMPLETION_LOGPROBS
+    assert found <= catalog.COMPLETION_LOGPROB_SUITES
     assert "completions_logprobs" in _requires("hellaswag")
 
 

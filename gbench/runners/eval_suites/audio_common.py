@@ -27,6 +27,7 @@ from __future__ import annotations
 import base64
 import io
 import logging
+import math
 import os
 import re
 import string
@@ -144,14 +145,21 @@ def _decode_audio_bytes(raw_bytes: bytes) -> Tuple[np.ndarray, int]:
     return arr, int(sr)
 
 
-def _resample_linear(samples: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
-    """Resample 1-D float32 audio array to `dst_sr` via linear interpolation."""
+def _resample(samples: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
+    """Resample a 1-D float32 waveform to `dst_sr` with a polyphase low-pass filter.
+
+    Without the filter, sound above half of `dst_sr` would fold back into the band as noise.
+    """
     if src_sr == dst_sr or samples.size == 0:
         return samples
-    dst_len = max(1, int(round(samples.size * float(dst_sr) / float(src_sr))))
-    x_old = np.linspace(0.0, 1.0, num=samples.size, endpoint=False)
-    x_new = np.linspace(0.0, 1.0, num=dst_len, endpoint=False)
-    return np.interp(x_new, x_old, samples).astype(np.float32)
+    try:
+        from scipy.signal import resample_poly
+    except ImportError as exc:
+        raise AudioPrerequisiteError(
+            "Resampling audio requires `scipy` (`pip install scipy`)."
+        ) from exc
+    common = math.gcd(src_sr, dst_sr)
+    return resample_poly(samples, dst_sr // common, src_sr // common).astype(np.float32)
 
 
 def encode_waveform_to_wav_bytes(
@@ -166,7 +174,7 @@ def encode_waveform_to_wav_bytes(
     if arr.ndim > 1:
         arr = arr.mean(axis=-1)
     if sample_rate != target_sr:
-        arr = _resample_linear(arr, sample_rate, target_sr)
+        arr = _resample(arr, sample_rate, target_sr)
     cap_s = _max_duration_s() if max_duration_s is None else max_duration_s
     if cap_s and arr.size > cap_s * target_sr:
         arr = arr[: int(cap_s * target_sr)]

@@ -29,6 +29,7 @@ the journal into its own directory, so exactly one run ever replays it.
 import json
 import logging
 import os
+import shutil
 import threading
 import time
 import uuid
@@ -59,10 +60,11 @@ class SampleJournal:
     """
 
     def __init__(self, log_manager: LogManager, result_file: str, identity: Dict[str, Any],
-                 info: Optional[Dict[str, Any]] = None):
+                 info: Optional[Dict[str, Any]] = None, *, rescore_only: bool = False):
         if not log_manager.holds_run_lock:
             raise OSError(f"the run directory {log_manager.results_dir} is not locked")
         self._log_manager = log_manager       # keeps the lock while an abandoned worker writes
+        self.rescore_only = bool(rescore_only)
         self._prefix = f".journal_{Path(result_file).stem}."
         self.session = uuid.uuid4().hex[:12]
         self.path = log_manager.results_dir / f"{self._prefix}{self.session}.jsonl"
@@ -83,9 +85,24 @@ class SampleJournal:
     def claim(self, roots: Iterable[Any]) -> None:
         """Take over the newest journal under `roots` that this run may replay, if any."""
         found: Dict[Path, float] = {}
+        suite = self._header["identity"].get("suite")
+        want_shard = ".shard-" in self._prefix
+        if self.rescore_only and suite:
+            # --rescore-only forces ModelFormat.REMOTE on the CLI, so the source journal may
+            # carry another format (e.g. "hf" from a local vLLM run); _claim() still enforces
+            # exact suite and model identity, and take() enforces per-request SHA-256 equality.
+            if want_shard:
+                shard_part = self._prefix[self._prefix.index(".shard-"):]
+                pattern = f".journal_eval_{suite}_*{shard_part}*.jsonl"
+            else:
+                pattern = f".journal_eval_{suite}_*.jsonl"
+        else:
+            pattern = self._prefix + "*.jsonl"
         for root in roots:
             try:
-                for p in Path(root).rglob(self._prefix + "*.jsonl"):
+                for p in Path(root).rglob(pattern):
+                    if self.rescore_only and (".shard-" in p.name) != want_shard:
+                        continue
                     found[p.resolve()] = p.stat().st_mtime
             except OSError as e:
                 logger.warning("--resume-samples: could not search %s (%s)", root, e)
@@ -106,7 +123,12 @@ class SampleJournal:
             if header.get("schema") != SCHEMA:
                 return f"unknown schema {header.get('schema')!r}"
             theirs, mine = header["identity"], self._header["identity"]
-            diff = sorted(k for k in set(theirs) | set(mine) if theirs.get(k) != mine.get(k))
+            if self.rescore_only:
+                # Cross-host/cross-version offline rescoring: match suite and model at claim time;
+                # per-record request SHA-256 digests in take() still enforce exact prompt equality.
+                diff = sorted(k for k in ("suite", "model") if theirs.get(k) != mine.get(k))
+            else:
+                diff = sorted(k for k in set(theirs) | set(mine) if theirs.get(k) != mine.get(k))
             if diff:
                 return "it was written under another " + ", ".join(diff)
             lock = None
@@ -115,7 +137,10 @@ class SampleJournal:
                 if lock is None:
                     return why
             try:
-                os.replace(path, self.path)
+                if self.rescore_only:
+                    shutil.copy2(path, self.path)
+                else:
+                    os.replace(path, self.path)
             finally:
                 if lock is not None:
                     lock.release()

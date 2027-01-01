@@ -412,11 +412,13 @@ def test_beam_run_needs_a_window_and_reserves_the_output_budget(monkeypatch):
 
     def _fake_run(**kw):
         seen.update(kw)
-        return {"accuracy": 0.0, "sample_traces": [], "category_accuracy": {}}
+        traces = [{"category": "abstention", "beam_score": 0.0, "extra_payload": {
+            "conversation_id": str(c), "history_messages": 100 if c < 17 else 200,
+            "history_messages_total": 200}} for c in range(20) for _question in range(2)]
+        return {"accuracy": 0.0, "sample_traces": traces, "category_accuracy": {}}
 
     def _fake_load(**kw):
         seen["load"] = kw
-        kw["stats"].update(conversations=20, pruned_conversations=17)
         return []
     patches = [mock.patch.object(beam_128k, "gemini_required_skip", lambda *a: None),
                mock.patch.object(beam_128k, "_load_beam_128k_samples", _fake_load),
@@ -712,11 +714,15 @@ def test_e2e_healthbench(monkeypatch):
     assert r["judge_models"] == {"gemini-e2e": 3} and r["status"] == "success"
 
 
+BEAM_META = {"category": "abstention", "conversation_id": "1", "history_messages": 1,
+             "history_messages_total": 1}
+
+
 def test_e2e_beam(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     monkeypatch.setenv(beam_128k.WINDOW_ENV, "131072")
     samples = [([{"role": "user", "content": "h"}, {"role": "user", "content": "q"}],
-                json.dumps({"ideal": "", "rubric": ["i1", "i2"]}), {"category": "abstention"})]
+                json.dumps({"ideal": "", "rubric": ["i1", "i2"]}), BEAM_META)]
     with _fake_server("answer"), \
          mock.patch.object(beam_128k, "gemini_required_skip", lambda *a: None), \
          mock.patch.object(beam_128k, "_load_beam_128k_samples", lambda **k: samples), \
@@ -813,7 +819,7 @@ def _token_bounds(messages, tools=None):
     return n, n, "server"
 
 
-def test_beam_prune_is_sized_for_the_question_with_the_most_tokens(tmp_path):
+def test_beam_prune_is_sized_for_the_question_with_the_most_tokens(tmp_path, monkeypatch):
     import pandas as pd
     probing = {a: [{"question": f"{a[:4]} q{i}", "rubric": ["item"], "answer": "x"}
                    for i in range(2)] for a in beam_128k.ABILITIES}
@@ -845,7 +851,12 @@ def test_beam_prune_is_sized_for_the_question_with_the_most_tokens(tmp_path):
         window = _token_bounds(history[-6:] + largest)[1] + 16 + reserve
         with mock.patch("huggingface_hub.hf_hub_download", side_effect=lambda *a, **k: path):
             samples = beam_128k._load_beam_128k_samples(window=window, output_reserve=reserve)
-    assert len(samples) == 20
+            monkeypatch.setenv("GBENCH_SHARD", "1/4")       # without the longest one
+            some = beam_128k._load_beam_128k_samples(limit=2, window=window,
+                                                     output_reserve=reserve)
+    prompts = {meta["question"]: messages for messages, _gold, meta in samples}
+    assert [messages for messages, _g, _m in some] == [prompts[m["question"]] for *_, m in some]
+    assert len(samples) == 20 and len(some) == 2
     for messages, _gold, _meta in samples:                  # every question fits with the reserve
         assert _token_bounds(messages)[1] + 16 + reserve <= window
     assert {meta["history_messages"] for _m, _g, meta in samples} == {6}
@@ -905,7 +916,7 @@ def test_e2e_beam_records_the_judge_schema(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     monkeypatch.setenv(beam_128k.WINDOW_ENV, "131072")
     samples = [([{"role": "user", "content": "q"}], json.dumps({"ideal": "", "rubric": ["i1", "i2"]}),
-                {"category": "abstention"})]
+                BEAM_META)]
     with _fake_server("answer"), \
          mock.patch.object(beam_128k, "gemini_required_skip", lambda *a: None), \
          mock.patch.object(beam_128k, "_load_beam_128k_samples", lambda **k: samples), \
@@ -937,8 +948,7 @@ def test_e2e_beam_failed_request_is_left_out_of_the_headline(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     monkeypatch.setenv(beam_128k.WINDOW_ENV, "131072")
     gold = json.dumps({"ideal": "", "rubric": ["i1"]})
-    samples = [([{"role": "user", "content": q}], gold, {"category": "abstention"})
-               for q in ("q1", "q2")]
+    samples = [([{"role": "user", "content": q}], gold, BEAM_META) for q in ("q1", "q2")]
 
     async def _send(**kw):
         if kw["messages"][0]["content"] == "q2":

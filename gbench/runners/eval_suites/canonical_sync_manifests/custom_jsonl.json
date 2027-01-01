@@ -1,4 +1,4 @@
 {
-  "synced": "2026-12-25",
+  "synced": "2026-12-28",
   "method": "first-present-key gold; keeps falsy golds; contains is a whole-token, case-insensitive match, with a number comparison only for a gold that is a number and nothing else; the numeric match reads a number with commas both ways, comma-grouped thousands (299,792,458; 1,234.5) and a list (85,90,100), passing when either holds the gold, reads signs through a currency symbol, units and exponents, skips digits in labels (Q3) and after a joining hyphen (10-20), and takes a gold that is not one number as text, separated digits (85,90,100; 1 2) included unless they are three-digit thousands groups (1,200; 1 200); a numeric row may set answer_from: final (only the one number of the last box, else of the line after the last stated-answer anchor, else of the whole reply; none or several is incorrect and counted) and an absolute, inclusive tolerance; an unknown eval_type or a line with no prompt stops the run with an error naming the line"
 }

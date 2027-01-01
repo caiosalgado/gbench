@@ -711,6 +711,36 @@ def test_screenspot_pointing_pins_the_official_release():
     assert screenspot_pointing.OFFICIAL_SAMPLING.send_temperature is False
 
 
+@pytest.mark.parametrize("reply, hit", [
+    # the "Point: (x, y)" the prompt asks for is the answer, whatever numbers follow it
+    ("Point: (500, 300)", True),
+    ("Point: (500, 300), where x and y are in [0, 1000].", True),
+    ("It is in the top bar. Point: (500, 300) in the [0, 1000] range.", True),
+    ("Point: (500, 300)\n\nThe screenshot is 1,920 px wide.", True),
+    ("**Final Point:** (500, 300), inside a box from (450, 250) to (560, 360).", True),
+    ("Point: (100, 100)\nThe button next to it is at (500, 300).", False),
+    ("Point: (100, 100)\nNo, that is the icon.\nPoint: (500, 300)", True),
+    # without it, the last pair in the reply
+    ("Not (100, 100) but [500, 300]", True),
+    ("The starting point: (100, 100). The target is at (500, 300).", True),
+    ('{"x": 500, "y": 300}', True),
+    ("The target is not visible.", False),
+    # a minus sign counts: this point is off the screen
+    ("Point: (-500, 300)", False),
+    ("Point: (\u2212500, 300)", False),
+    ("(500, -300)", False),
+    ("- 500, 300", True),
+    # a box counts with its centre
+    ("Point: [440, 240, 580, 380]", True),
+    ("[440, 240, 580, 380]", True),
+    ("[100, 100, 500, 300]", False),
+    ("Point: (0.44, 0.24, 0.58, 0.38)", True),
+])
+def test_screenspot_pointing_reads_the_stated_point(reply, hit):
+    gold = {"bbox": [0.45, 0.25, 0.55, 0.35], "bbox_normalized": True}
+    assert screenspot_pointing._eval_screenspot_pointing(reply, gold) is hit
+
+
 def test_screenspot_pointing_loads_the_release_files(tmp_path, monkeypatch):
     png = _png(200, 100)
     rows = {"mobile": [{"img_filename": "m.png", "bbox": [20, 10, 40, 20], "instruction": "tap",

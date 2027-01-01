@@ -221,10 +221,10 @@ status is `completed_with_errors`.
 ## Requirements
 - A serving endpoint with a **large context window**. The window is read from the server
   (`GET /v1/models`, which vLLM reports); if the server does not report one, set
-  `GBENCH_LONGBENCH_V2_CODE_WINDOW` (legacy alias `GBENCH_CULER_WINDOW`) to the served window
-  in tokens, otherwise the suite stops with an error. If the window leaves fewer than 4,096
-  prompt tokens after the output budget, the suite also stops with an error. Serve the model at
-  its context window, as LongBench-v2 does. Without thinking, a window of at least 121,088 tokens
+  `GBENCH_LONGBENCH_V2_CODE_WINDOW` (legacy alias `GBENCH_CULER_WINDOW`) or `--max-model-len`
+  to the served window in tokens, otherwise the suite stops with an error. If the window leaves
+  fewer than 4,096 prompt tokens after the output budget, the suite also stops with an error.
+  Serve the model at its context window, as LongBench-v2 does. Without thinking, a window of at least 121,088 tokens
   (120,000 prompt tokens + 1,024 + 64) truncates exactly as upstream does in both settings
   (120,192 is enough for the non-CoT setting alone); a `--eval-thinking` run keeps upstream's
   `max_len` only when its budget is no larger than the official cap, or, on a window of at most

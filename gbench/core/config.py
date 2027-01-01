@@ -831,6 +831,7 @@ class BenchmarkConfig:
     dry_run: bool = False
     skip_existing: bool = False
     resume_samples: bool = False
+    rescore_only: bool = False
 
     # Quality benchmark (gemmaclaw) configuration
     gemmaclaw_commit: str = DEFAULT_GEMMACLAW_COMMIT

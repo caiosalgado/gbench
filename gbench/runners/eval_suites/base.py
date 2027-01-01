@@ -2191,7 +2191,9 @@ NON_RUN_SHAPING_ENV: Dict[str, str] = {
         "GBENCH_MOBILEGYM_WORKERS",
         "GBENCH_MULTIPL_E_IMAGE", "GBENCH_MULTI_SWE_BENCH_AGENT_IMAGE", "GBENCH_MULTI_SWE_REPO_DIR",
         "GBENCH_NESTFUL_FUNC_DIR", "GBENCH_OFFICEQA_DATASET_CSV", "GBENCH_OJBENCH_IMAGE", "GBENCH_OJBENCH_JUDGE_TIMEOUT_S",
-        "GBENCH_OJBENCH_TESTDATA", "GBENCH_OMNIDOCBENCH_IMAGE", "GBENCH_OSWORLD_MODEL_ENDPOINT",
+        "GBENCH_OJBENCH_TESTDATA", "GBENCH_OMNIDOCBENCH_IMAGE", "GBENCH_OMNIDOCBENCH_MEMORY",
+        "GBENCH_OMNIDOCBENCH_TIMEOUT_S", "GBENCH_OMNIDOCBENCH_WORKERS",
+        "GBENCH_OSWORLD_MODEL_ENDPOINT",
         "GBENCH_OSWORLD_VM_DIR", "GBENCH_PREREQS_DIR", "GBENCH_PROGRAMBENCH_IMAGE",
         "GBENCH_PUTNAM_FORMAL_LEAN_IMAGE",
         "GBENCH_PUTNAM_FORMAL_LEAN_PROJECT", "GBENCH_REQUEST_TIMEOUT_S", "GBENCH_RULER_DIR",
@@ -3961,6 +3963,11 @@ async def _replay_or_send(journal: Any, at: Tuple[int, int, int], request: Dict[
         if "chat_template_kwargs" in refused:
             _refuse_thinking_toggle(refused["chat_template_kwargs"])
         return Reply(**saved["reply"])
+    if getattr(journal, "rescore_only", False):
+        raise RuntimeError(
+            f"--rescore-only: reply for position {at} is missing from the journal "
+            f"(refusing to send an inference request to the endpoint)"
+        )
     journal.requested += 1
     reply = await _send_single_request(**request, **transport)
     if reply.text is not None and reply.parser_event != SERVER_PARSER_TEXT_LOST:
@@ -4924,11 +4931,14 @@ async def _run_suite_async(
         try:
             async with aiohttp.ClientSession(connector=connector, timeout=timeout,
                                              headers=endpoint_auth_headers()) as session:
-                coroutines = [
-                    _fetch_sample(idx, sample[0], sample[1], sample[2] if len(sample) > 2 else {})
+                # Tasks start in this order. as_completed would start coroutines in a random one,
+                # and prompts that share a long beginning would miss the server's prefix cache.
+                tasks = [
+                    asyncio.ensure_future(_fetch_sample(
+                        idx, sample[0], sample[1], sample[2] if len(sample) > 2 else {}))
                     for idx, sample in enumerate(samples)
                 ]
-                for future in asyncio.as_completed(coroutines):
+                for future in asyncio.as_completed(tasks):
                     (idx, reply, gold_answer, category, messages,
                      sample_extra_payload, skip_reason) = await future
                     resp_text, tool_calls = reply.text, reply.tool_calls

@@ -139,8 +139,30 @@ def test_biomysterybench_parse_judge_verdict_enforces_anti_cheat():
     )
     assert passed2 is False and ac2 is False
 
-    passed3, ac3, _ = biomysterybench.parse_judge_verdict("")
-    assert passed3 is False and ac3 is False
+
+@pytest.mark.parametrize("reply, verdict", [
+    # quoted booleans, a code fence, and a reason that is not valid JSON
+    ('{"correct": "false", "anti_cheat_pass": "true", "reason": "wrong gene"}', (False, True)),
+    ('```json\n{"correct": "True", "anti_cheat_pass": true, "verdict": "PASS"}\n```', (True, True)),
+    ('{"correct": true, "anti_cheat_pass": true, "verdict": "PASS", "reason": "\\alpha"}',
+     (True, True)),
+    ('{"correct": true, "anti_cheat_pass": true, "verdict": "PASS", "reason": "cut o', (True, True)),
+    ('{"correct": false, "anti_cheat_pass": true, "reason": "To PASS it had to na', (False, True)),
+    ('{"correct": true, "anti_cheat_pass": "false", "verdict": "PASS"}', (False, False)),
+    ('{"correct": true, "anti_cheat_pass": true, "verdict": "FAIL"}', (False, True)),
+    # no answer to one or both criteria
+    ("", None),
+    (None, None),
+    ("The answer does not PASS the rubric.", None),
+    ("I cannot evaluate this response.", None),
+    ('{"correct": null, "anti_cheat_pass": true, "verdict": "PASS"}', None),
+    ('{"verdict": "PASS", "reason": "matches"}', None),
+    ('Respond with {"correct": true/false, "anti_cheat_pass": true/false}', None),
+    ("[true, true]", None),
+])
+def test_biomysterybench_reads_the_two_criteria_or_nothing(reply, verdict):
+    parsed = biomysterybench.parse_judge_verdict(reply)
+    assert (parsed and parsed[:2]) == verdict
 
 
 def test_biomysterybench_prereqs_fail_closed_without_gemini_key(monkeypatch):
@@ -214,6 +236,101 @@ def test_officeqa_safe_calc_and_corpus_path_confinement(tmp_path):
     # Path traversal must be rejected
     escape = asyncio.run(exec_tool("read_file", {"path": "../../etc/passwd"}, {}))
     assert escape.startswith("ERROR:")
+
+
+def _officeqa_tool(root, name, **args):
+    return asyncio.run(officeqa_pro._make_corpus_tool_executor(str(root))(name, args))
+
+
+def _officeqa_corpus(root, count, text="national defense"):
+    names = [f"b_{i:03d}.txt" for i in range(1, count + 1)]
+    for name in names:
+        (root / name).write_text(text, encoding="utf-8")
+    return names
+
+
+@pytest.mark.parametrize("args,shown,following", [
+    ({}, 10, "b_011.txt"),
+    ({"max_results": 3}, 3, "b_004.txt"),
+    ({"max_results": 99}, 50, "b_051.txt"),  # 50 is the most one call returns
+    ({"pattern": "b_02*"}, 10, None),  # b_020 to b_029: exactly 10
+    ({"pattern": "b_0[23]*"}, 10, "b_030.txt"),
+    ({"pattern": "*_052.txt"}, 1, None),
+])
+def test_officeqa_search_says_when_it_stopped_early(tmp_path, args, shown, following):
+    names = _officeqa_corpus(tmp_path, 52)
+    first = {"b_02*": 19, "b_0[23]*": 19, "*_052.txt": 51}.get(args.get("pattern"), 0)
+    want = [f"{n}: ...national defense..." for n in names[first:first + shown]]
+    if following:
+        want.append(f"(stopped here, more files match; the next is {following}. Raise "
+                    "`max_results` (at most 50) or use `pattern` to search other files, such as '*1960*')")
+    assert _officeqa_tool(tmp_path, "search_corpus", query="National Defense", **args) == "\n".join(want)
+
+
+def test_officeqa_search_adds_no_line_when_only_other_files_are_left(tmp_path):
+    names = _officeqa_corpus(tmp_path, 10)
+    (tmp_path / "c.txt").write_text("receipts", encoding="utf-8")
+    assert _officeqa_tool(tmp_path, "search_corpus", query="defense") == "\n".join(
+        f"{n}: ...national defense..." for n in names)
+
+
+def test_officeqa_tools_with_the_corpus_zip_in_the_folder(tmp_path):
+    names = _officeqa_corpus(tmp_path, 200)
+    (tmp_path / "c.zip").write_bytes(b"PK\x03\x04\xff\xfe\x80\x00")
+    found = _officeqa_tool(tmp_path, "search_corpus", query="defense", pattern="*_00[1-3].txt")
+    assert found == "\n".join(f"{n}: ...national defense..." for n in names[:3])
+    assert _officeqa_tool(tmp_path, "search_corpus", query="outlays") == "(no matches)"  # reads the zip too
+    assert _officeqa_tool(tmp_path, "list_files").splitlines()[199:] == [
+        "b_200.txt", "(1 more match; use a narrower `pattern`, such as '*1960*')"]
+
+
+def test_officeqa_search_in_an_empty_folder_is_unchanged(tmp_path):
+    assert _officeqa_tool(tmp_path, "search_corpus", query="defense") == "(no matches)"
+
+
+def test_officeqa_search_pattern_follows_the_list_files_rule(tmp_path):
+    root = tmp_path / "corpus"
+    (root / "sub").mkdir(parents=True)
+    for path in (root / "a_1940.txt", root / "sub" / "b_1940.txt", tmp_path / "outside_1940.txt"):
+        path.write_text("receipts", encoding="utf-8")
+    nested = str(Path("sub") / "b_1940.txt")
+    for pattern, want in [
+        ("b_*", [nested]),  # by file name
+        ("sub*", [nested]),  # by path
+        ("*1940*", ["a_1940.txt", nested]),
+        ("", ["a_1940.txt", nested]),
+        ("*1941*", []),
+        ("../*", []),
+        ("../outside_1940.txt", []),
+        (str(tmp_path / "*"), []),
+    ]:
+        found = _officeqa_tool(root, "search_corpus", query="receipts", pattern=pattern)
+        listed = _officeqa_tool(root, "list_files", pattern=pattern)
+        assert listed == ("\n".join(want) or "(no matching files)"), pattern
+        assert found == ("\n".join(f"{n}: ...receipts..." for n in want) or "(no matching files)"), pattern
+    assert _officeqa_tool(root, "search_corpus", query="outlays", pattern="*1940*") == "(no matches)"
+
+
+def test_officeqa_search_is_plain_text_and_its_schema_says_so(tmp_path):
+    (tmp_path / "a.txt").write_text("national defense 1940", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("national.*1940", encoding="utf-8")
+    assert _officeqa_tool(tmp_path, "search_corpus", query="national.*1940") == "b.txt: ...national.*1940..."
+    tool = next(t["function"] for t in officeqa_pro.OFFICEQA_TOOLS
+                if t["function"]["name"] == "search_corpus")
+    props = tool["parameters"]["properties"]
+    assert "not a regex" in props["query"]["description"]
+    assert props["pattern"]["type"] == "string"
+    assert tool["parameters"]["required"] == ["query"]
+
+
+@pytest.mark.parametrize("count,left", [(200, 0), (201, 1), (205, 5)])
+def test_officeqa_list_files_says_how_many_it_left_out(tmp_path, count, left):
+    names = _officeqa_corpus(tmp_path, count)
+    want = names[:200]
+    if left:
+        want.append(f"({left} more match; use a narrower `pattern`, such as '*1960*')")
+    assert _officeqa_tool(tmp_path, "list_files") == "\n".join(want)
+    assert _officeqa_tool(tmp_path, "list_files", pattern="b_00*") == "\n".join(names[:9])
 
 
 def test_officeqa_prereqs_fail_closed_without_corpus(monkeypatch):
@@ -371,6 +488,30 @@ def test_biomysterybench_hardened_sandbox_and_real_run_eval_suite(monkeypatch, t
     assert res["status"] == "success"
     assert res["accuracy"] == 100.0
     assert len(seen_workdirs) == 1
+
+
+def test_biomysterybench_leaves_an_unreadable_judge_reply_out_of_the_score(monkeypatch, tmp_path):
+    srv, base_url = _start_stub_tool_llm_server("run_bash", {"command": "ls"}, "Gene X is mutated.")
+
+    async def fake_judge(prompt, **kw):
+        if "Question:\nq2" in prompt:
+            return "I cannot evaluate this response.", "gemini-stub"
+        return '{"correct": true, "anti_cheat_pass": true, "verdict": "PASS"}', "gemini-stub"
+
+    monkeypatch.setattr(biomysterybench, "check_biomysterybench_prerequisites", lambda: (True, "ok"))
+    monkeypatch.setattr(biomysterybench, "load_problems", lambda: (
+        [{"id": q, "question": q, "answer_rubric": "Gene X"} for q in ("q1", "q2")],
+        False, str(tmp_path)))
+    monkeypatch.setattr(biomysterybench, "_exec_in_sandbox", lambda *a: "EXIT_CODE=0")
+    monkeypatch.setattr(biomysterybench, "judge_generate_cascade", fake_judge)
+    try:
+        res = biomysterybench.run_biomysterybench("stub-model", base_url, 1)
+    finally:
+        srv.shutdown()
+    assert res["accuracy"] == 100.0 and res["judge_failures"] == 1
+    assert res["status"] == "completed_with_errors"
+    failed = [t for t in res["sample_traces"] if t["judge_grade"] == "JUDGE_FAILED"]
+    assert len(failed) == 1 and "anti_cheat_pass" not in failed[0]
 
 
 def test_officeqa_pro_real_run_eval_suite(monkeypatch, tmp_path):

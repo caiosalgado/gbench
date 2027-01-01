@@ -15,7 +15,7 @@ gbench --evals-only \
 ```
 
 ## File format
-One JSON object per line. Either a chat-style `messages` list or a bare `prompt`:
+One JSON object per line, in UTF-8 (a byte order mark is ignored). Either a chat-style `messages` list or a bare `prompt`:
 
 ```jsonl
 {"prompt": "What is the capital of France?", "answer": "Paris", "category": "geography"}
@@ -109,7 +109,12 @@ reworded, the true uncertainty is larger. A file with the same row twice gets no
 [docs/results.md](../results.md).
 
 ## Run knobs
-`--eval-limit` caps the number of rows; `--eval-concurrency` (default `--batch-sizes[0]`) sets
+`--eval-limit N` draws up to N rows across categories. With `--shard`, gBench first
+splits the nonblank rows round-robin, then draws up to N rows from this shard.
+Renaming the file keeps the same sample. Even with a limit, gBench reads and
+validates the whole file and holds all rows in memory.
+
+`--eval-concurrency` (default `--batch-sizes[0]`) sets
 the request concurrency; `--eval-thinking` enables the model's reasoning channel. With
 `--eval-thinking`, set a `--max-output-tokens` large enough for the reasoning (e.g. 65536): a
 reply cut off by that budget is scored on what arrived and counted in

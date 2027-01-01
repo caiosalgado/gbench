@@ -1,5 +1,5 @@
 {
-  "synced": "2026-12-21",
+  "synced": "2026-12-26",
   "dataset": "databricks/officeqa",
   "upstream": "Databricks OfficeQA Pro (github.com/databricks/officeqa)",
   "revision": "7b9a3c154ef9fb40215bb67934afc43e6799de16 (databricks/officeqa reward.py, vendored in _officeqa_vendor), 763a8366abf2a3605c381d53586d844dc60fa756 (databricks/officeqa officeqa_pro.csv 133 hard default, officeqa_full.csv 246), 65a2b315780417bc50d7bfe6e5bdb904e63fda65 (databricks/officeqa-pro-v2 90)",

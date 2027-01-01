@@ -464,7 +464,7 @@ def test_a_sigterm_to_a_gbench_run_removes_the_batch_containers(monkeypatch, tmp
             # never send a SIGTERM this process would die of
             assert threading.current_thread() is threading.main_thread()
             assert signal.getsignal(signal.SIGTERM) not in (signal.SIG_DFL, signal.SIG_IGN, None)
-            os.kill(os.getpid(), signal.SIGTERM)
+            signal.raise_signal(signal.SIGTERM)
             time.sleep(30)
             pytest.fail("the SIGTERM did not end the batch")
         if cmd[:3] == ["docker", "ps", "-a"]:

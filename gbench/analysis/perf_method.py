@@ -67,7 +67,9 @@ METHODOLOGY_COMPONENTS: Dict[str, int] = {
     # 3: a stream that answers HTTP 200 and then reports a failed generation (a
     # finish_reason of abort or error, or a top-level error event) counts as failed,
     # not completed, in serving, stress and speculative decoding (#169).
-    "reporting": 3,
+    # 4: count requests even when a whole multimodal serving iteration fails
+    # or returns only empty replies (follow-up to #172).
+    "reporting": 4,
     # SpecDec only (serving and stress version their request content as "payload").
     # 2: on vLLM a cache_salt per sweep point, and another for its warmup, so no point is
     # measured on the prefixes an earlier point or the warmup cached.

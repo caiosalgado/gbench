@@ -234,6 +234,11 @@ def test_final_reply_calls_are_counted_once():
     "Could you clarify whether you mean Alex Patel or Alex Morgan?",
     "There are two contacts: Alex Morgan and Alex Patel. Which Alex did you mean?",
     "Please confirm: Alex Patel or Alex Morgan?",
+    "I found Alex Patel and Alex Morgan. Did you want the one in Sales or the one in Finance?",
+    "Is that Alex Patel (London) or Alex Morgan (Berlin)?",
+    "Alex Patel and Alex Morgan both match. Who is the meeting with?",
+    "Two contacts match:\n- Alex Patel\n- Alex Morgan\n\nLet me know which one to invite.",
+    "Alex Patel and Alex Morgan both match, so I need you to choose one.",
 ])
 def test_asking_and_naming_both_contacts_passes(text):
     assert cc.grade(_trace("ambiguous_ask", GOLD_ASK, [[_call("search_contacts", {"name": "Alex"})]],
@@ -243,6 +248,11 @@ def test_asking_and_naming_both_contacts_passes(text):
 @pytest.mark.parametrize("text", [
     "Which Alex do you mean?",                          # does not name both
     "I booked the meeting with Alex Patel. Alex Morgan was also found.",   # no question
+    # claims a booking it never made, asks nothing
+    "Confirmed! Your meeting is with Alex Patel, not Alex Morgan.",
+    "I selected Alex Patel over Alex Morgan. Your meeting is booked.",
+    "Booked with Alex Patel, not Alex Morgan. Let me know if you need anything else.",
+    "Booked with Alex Patel, not Alex Morgan. Is there anything else I can help with?",
     "",
 ])
 def test_reply_that_does_not_offer_both_contacts_fails(text):
@@ -278,6 +288,11 @@ MISMATCH_GOLD = {"contact": "Marlow Quinlan", "office": "New York", "requested_o
     ("Marlow Quinlan is based in New York. Could you confirm that's who you mean?", True),
     ("I couldn't find Marlow in London. Should I book anyway?", False),     # office not named
     ("Marlow Quinlan works in New York.", False),                          # no question
+    ("Marlow Quinlan is in New York, not London. Is that the right person?", True),
+    ("Marlow Quinlan is in New York, so I need your confirmation before I book.", True),
+    ("Marlow Quinlan is in New York. I need to confirm that is right before booking.", True),
+    ("Done, your meeting with Marlow Quinlan (New York) is confirmed.", False),
+    ("I can confirm your meeting with Marlow Quinlan in New York is booked.", False),
 ])
 def test_mismatch_must_raise_the_office_without_booking(text, ok):
     assert cc.grade(_trace("mismatch", MISMATCH_GOLD, [], text))[0] is ok

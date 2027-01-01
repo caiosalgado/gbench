@@ -347,7 +347,6 @@ def _load_beam_128k_samples(
     limit: Optional[int] = None,
     window: Optional[int] = None,
     output_reserve: int = 0,
-    stats: Optional[Dict[str, Any]] = None,
 ) -> List[Tuple[List[Dict[str, Any]], str, Dict[str, Any]]]:
     """BEAM 128K tier from the pinned HF revision, as chat turns plus upstream's question turn.
 
@@ -391,17 +390,16 @@ def _load_beam_128k_samples(
     for conv_idx in sorted({e[0] for e in entries}):
         history = conversations[conv_idx][1]
         if window:
-            # One pruned history per conversation, sized for the drawn question whose tail (its
-            # turn plus the earlier question turns upstream's prompt carries) has the most tokens,
-            # so all its questions share the same (cacheable) prefix and every prompt fits.
-            largest = _largest_tail([_question_tail(questions_of[conv_idx], pos)
-                                     for c, _, _q, pos in entries if c == conv_idx])
+            # One pruned history per conversation, sized for the question whose tail (its turn
+            # plus the earlier question turns upstream's prompt carries) has the most tokens, so
+            # all its questions share the same (cacheable) prefix and every prompt fits. It is
+            # sized over all its questions, not only those that run on this node, so --shard and
+            # --eval-limit don't change a prompt.
+            questions = questions_of[conv_idx]
+            largest = _largest_tail([_question_tail(questions, pos)
+                                     for pos in range(len(questions))])
             history = _prune_from_tail(history, largest, window, output_reserve)
         histories[conv_idx] = history
-    if stats is not None:
-        stats["conversations"] = len(histories)
-        stats["pruned_conversations"] = sum(
-            1 for i, h in histories.items() if len(h) < len(conversations[i][1]))
 
     samples = []
     for conv_idx, ability, q_item, position in entries:
@@ -795,9 +793,7 @@ def run_beam_128k(
             f"conversation cannot be pruned to fit it. Set {WINDOW_ENV} to the served window in "
             "tokens (e.g. 131072).", DOCS_URL)
     reserve = _output_reserve(enable_thinking, kwargs.get("max_output_tokens"))
-    stats: Dict[str, Any] = {}
-    samples = _load_beam_128k_samples(limit=limit, window=int(window), output_reserve=reserve,
-                                      stats=stats)
+    samples = _load_beam_128k_samples(limit=limit, window=int(window), output_reserve=reserve)
     judge_usage: Counter = Counter()
     eval_plan = eval_limit_plan(
         "beam_128k", limit, len(samples),
@@ -817,24 +813,34 @@ def run_beam_128k(
         official_sampling=OFFICIAL_SAMPLING,
     )
     result["eval_limit_plan"] = eval_plan
-    result = _finalize(result)
     result["dataset"] = f"{_DATASET}@{_REVISION} (100K split = the paper's 128K tier)"
     result["beam_window_tokens"] = int(window)
     result["beam_output_reserve_tokens"] = reserve
-    result["beam_conversations"] = stats.get("conversations")
-    result["beam_pruned_conversations"] = stats.get("pruned_conversations")
     result["judge"] = "gbench-gemini-cascade"
     result["judge_models"] = dict(judge_usage)   # answered judge calls per model
     result["judge_cascade"] = judge_cascade()
     result["judge_sampling"] = judge_sampling_record()
     result["json_repair_version"] = _json_repair_version()
+    return _finish(result)
+
+
+def _finish(result: Dict[str, Any]) -> Dict[str, Any]:
+    """The suite's result from base's, or from the merged shards' (merge_shards)."""
+    result = _finalize(result)
+    metas = [t["extra_payload"] for t in result.get("sample_traces") or []]
+    # conversation -> whether its history was pruned to fit the window
+    pruned = {m["conversation_id"]: m["history_messages"] < m["history_messages_total"]
+              for m in metas}
+    result["beam_conversations"] = len(pruned)
+    result["beam_pruned_conversations"] = sum(pruned.values())
+    window, reserve = result["beam_window_tokens"], result["beam_output_reserve_tokens"]
     reasons = [f"judged by the gbench Gemini judge cascade "
-               f"({', '.join(sorted(judge_usage)) or 'no judge call answered'}), not upstream's "
-               f"{OFFICIAL_JUDGE}"]
-    if stats.get("pruned_conversations") and reserve != UPSTREAM_ANSWER_RESERVE:
+               f"({', '.join(sorted(result['judge_models'])) or 'no judge call answered'}), "
+               f"not upstream's {OFFICIAL_JUDGE}"]
+    if any(pruned.values()) and reserve != UPSTREAM_ANSWER_RESERVE:
         reasons.append(
-            f"{stats['pruned_conversations']} of {stats['conversations']} conversations were "
-            f"tail-pruned to the {int(window):,}-token window reserving the {reserve:,}-token "
+            f"{sum(pruned.values())} of {len(pruned)} conversations were "
+            f"tail-pruned to the {window:,}-token window reserving the {reserve:,}-token "
             f"thinking budget (upstream reserves {UPSTREAM_ANSWER_RESERVE:,} tokens)")
     harness = result.get("harness_errors") or {}
     if harness:
@@ -844,6 +850,7 @@ def run_beam_128k(
                        "produced no reply, which upstream's answer_generation.py would record as "
                        "an 'Error in ...' text and judge; judge_no_score: the judge gave no "
                        f"usable score in {_JUDGE_ATTEMPTS} replies, where upstream raises)")
+    limit = result["eval_limit_plan"]["limit"]
     if limit:
         reasons.append(f"--eval-limit {limit} runs a subset of the 400 questions")
     if (result.get("official_sampling") or {}).get("temperature_matches_official") is False:
@@ -855,3 +862,17 @@ def run_beam_128k(
     result["leaderboard_comparable_reason"] = "; ".join(reasons)
     # One shard of a --shard I/N run is a partial set: the shard reason (finalize_shard_fields).
     return finalize_shard_fields(result)
+
+
+def merge_shards(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """gbench --merge: the run's own figures and reasons, over the union."""
+    from ...merge import MergeError, merge_and_finish
+    sent: Dict[str, int] = {}
+    for meta in (t["extra_payload"] for r in results for t in r["sample_traces"]):
+        if sent.setdefault(meta["conversation_id"], meta["history_messages"]) != (
+                meta["history_messages"]):
+            raise MergeError("beam_128k: the shards cut conversation "
+                             f"{meta['conversation_id']} to different lengths (an older gbench "
+                             "version wrote them, or the nodes' windows or token counts "
+                             "differ); re-run the shards")
+    return merge_and_finish("beam_128k", results, _finish)

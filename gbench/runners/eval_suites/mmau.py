@@ -15,9 +15,10 @@
 
 """MMAU (Massive Multi-Task Audio Understanding) evaluation suite.
 
-Evaluates `lmms-lab/MMAU` (`test_mini` split, 1,000 audio multiple-choice
-reasoning questions across `speech`, `sound`, and `music` tasks). Reports
-overall accuracy (%) and per-task breakdowns (`higher_is_better=True`).
+Evaluates the test-mini split of MMAU-v05.15.25 (`gamma-lab-umd/MMAU-test-mini`,
+1,000 audio multiple-choice reasoning questions across `speech`, `sound`, and
+`music` tasks). Reports overall accuracy (%) and per-task breakdowns
+(`higher_is_better=True`).
 
 Sampling: follows gbench's temperature policy (override globally with --temperature or per suite with GBENCH_MMAU_TEMPERATURE).
 """
@@ -26,6 +27,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from .audio_common import (
@@ -36,22 +39,24 @@ from .audio_common import (
     normalize_asr_text,
     probe_audio_capability,
 )
-from .base import OfficialSampling, apply_shard, is_scored, run_eval_suite
+from .base import (OfficialSampling, add_comparability_reason, apply_shard, finalize_shard_fields,
+                   is_scored, run_eval_suite)
 from .dataset_utils import load_hub_parquet
 from .limit_plan import base_attempts, eval_limit_plan
 from .option_letters import extract_letter
-from .sampling import presharded_for_base, stratified_sample
+from .sampling import parse_shard, presharded_for_base, stratified_sample
 
 logger = logging.getLogger(__name__)
 
 PILLAR = "Audio & Speech Understanding"
 DOCS_URL = "docs/evals/mmau.md"
 
-DATASET_ID = "lmms-lab/MMAU"
-DATASET_REVISION = "bd09999670e77f5452c23a09435ee437bd0e1406"
+# The authors' own copy. lmms-lab/MMAU has the questions of January 2025.
+DATASET_ID = "gamma-lab-umd/MMAU-test-mini"
+DATASET_REVISION = "ccd9696c0111ea7060827598f310558df0b71b0a"
 
 OFFICIAL_SAMPLING = OfficialSampling(
-    reference="lmms-lab/MMAU (Sakshi et al., 2024)",
+    reference="gamma-lab-umd/MMAU-test-mini (Sakshi et al., 2024)",
     send_temperature=False,
     send_max_tokens=False,
 )
@@ -59,19 +64,12 @@ OFFICIAL_SAMPLING = OfficialSampling(
 _CHOICE_LETTERS = "ABCDEFGHIJ"
 
 
-def _parse_choices(raw_choices: Any) -> List[str]:
-    if isinstance(raw_choices, (list, tuple)):
-        return [str(c).strip() for c in raw_choices if str(c).strip()]
-    if isinstance(raw_choices, str):
-        text = raw_choices.strip()
-        if text.startswith("["):
-            try:
-                parsed = json.loads(text)
-                if isinstance(parsed, list):
-                    return [str(c).strip() for c in parsed if str(c).strip()]
-            except json.JSONDecodeError:
-                pass
-    return []
+_OPTION_LABEL = re.compile(r"^\([A-J]\) ")
+
+
+def _option_text(option: str) -> str:
+    """``(A) Man`` without its label."""
+    return _OPTION_LABEL.sub("", option.strip()).strip()
 
 
 def _load_mmau_samples(
@@ -80,23 +78,19 @@ def _load_mmau_samples(
     from datasets import Audio
 
     ds = load_hub_parquet(
-        DATASET_ID, "data/test_mini-*.parquet", revision=DATASET_REVISION)
-    ds = ds.cast_column("audio", Audio(decode=False))
+        DATASET_ID, "test_mini.parquet", revision=DATASET_REVISION)
+    ds = ds.cast_column("context", Audio(decode=False))
     rows: List[Dict[str, Any]] = []
     for idx, item in enumerate(ds):
-        question = str(item.get("question") or "").strip()
-        choices = _parse_choices(item.get("choices"))
-        answer = str(item.get("answer") or "").strip()
-        if not question or not choices or not answer:
-            continue
+        about = json.loads(item["other_attributes"])
         rows.append({
             "row_idx": idx,
-            "sample_id": str(item.get("id") or f"mmau_{idx}"),
-            "task": str(item.get("task") or "unknown").strip().lower(),
-            "question": question,
-            "choices": choices,
-            "answer": answer,
-            "audio": item["audio"],
+            "sample_id": about["id"],
+            "task": about["task"],
+            "question": item["instruction"].strip(),
+            "choices": [_option_text(c) for c in item["choices"]],
+            "answer": _option_text(item["answer"]),
+            "audio": item["context"],
         })
 
     rows, _ = apply_shard(rows, eval_name="mmau")
@@ -106,12 +100,7 @@ def _load_mmau_samples(
     samples: List[Tuple[List[Dict[str, Any]], Any, Dict[str, Any]]] = []
     for row in rows:
         choices = row["choices"]
-        gold_letter = ""
-        norm_answer = normalize_asr_text(row["answer"])
-        for i, ch in enumerate(choices):
-            if i < len(_CHOICE_LETTERS) and normalize_asr_text(ch) == norm_answer:
-                gold_letter = _CHOICE_LETTERS[i]
-                break
+        gold_letter = _CHOICE_LETTERS[choices.index(row["answer"])]
         choice_lines = "\n".join(
             f"{_CHOICE_LETTERS[i]}. {ch}"
             for i, ch in enumerate(choices)
@@ -150,15 +139,14 @@ def score_mmau_response(response_text: str, gold: Dict[str, Any]) -> bool:
     text = str(response_text or "").strip()
     if not text:
         return False
-    gold_letter = str(gold.get("letter") or "").upper()
-    gold_answer = str(gold.get("answer") or "")
+    gold_answer = gold["answer"]
 
-    # Match explicit option letter first.
-    choices = gold.get("choices") or []
-    valid_letters = _CHOICE_LETTERS[: len(choices)] if choices else _CHOICE_LETTERS
-    letter = extract_letter(text, valid_letters)
-    if letter and gold_letter:
-        return letter == gold_letter
+    # Match explicit option letter first. 16 questions have the right option
+    # twice, so its text counts.
+    choices = gold["choices"]
+    letter = extract_letter(text, _CHOICE_LETTERS[: len(choices)])
+    if letter:
+        return choices[_CHOICE_LETTERS.index(letter)] == gold_answer
 
     # Fallback: check normalized answer text match.
     norm_resp = normalize_asr_text(text)
@@ -197,7 +185,7 @@ def run_mmau(
             metric="accuracy",
         )
 
-    if not samples:
+    if not samples and not parse_shard(os.environ.get("GBENCH_SHARD")):
         return audio_infra_required_result(
             "mmau",
             PILLAR,
@@ -228,7 +216,12 @@ def run_mmau(
         temperature=kwargs.get("temperature"),
     )
     res["eval_limit_plan"] = eval_plan
+    flag_audio_cap(res)
+    return _finish(res)
 
+
+def _finish(res: Dict[str, Any]) -> Dict[str, Any]:
+    """The suite's result from base's, or from the merged shards' (merge_shards)."""
     by_task: Dict[str, List[bool]] = {}
     for t in res.get("sample_traces") or []:
         if not is_scored(t) or t.get("response_text") is None:
@@ -245,15 +238,21 @@ def run_mmau(
     res["higher_is_better"] = True
     res["metric"] = "accuracy"
     res["headline_metrics"] = headline
-    from .base import add_comparability_reason, get_run_knob
 
-    res.setdefault("leaderboard_comparable", True)
+    # flag_audio_cap's reason stays: a merge may run where the variable is not set
+    capped = [reason for reason in str(res.get("leaderboard_comparable_reason")).split("; ")
+              if reason.startswith("audio clips capped at ")]
+    res["leaderboard_comparable"] = not capped
+    res["leaderboard_comparable_reason"] = "; ".join(capped) or None
+    limit = res["eval_limit_plan"]["limit"]
     if limit:
         add_comparability_reason(res, f"subset run (--eval-limit {limit})")
-    shard = kwargs.get("shard") or get_run_knob("shard")
-    if shard:
-        add_comparability_reason(res, f"sharded run (--shard {shard})")
-    flag_audio_cap(res)
     if res.get("status") != "success":
         add_comparability_reason(res, f"status={res.get('status')}")
-    return res
+    return finalize_shard_fields(res)
+
+
+def merge_shards(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """gbench --merge: the run's own figures and reasons, over the union."""
+    from ...merge import merge_and_finish
+    return merge_and_finish("mmau", results, _finish)

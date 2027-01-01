@@ -55,6 +55,8 @@ def _events(mode):
                 + [_chunk("[DONE] ", "length"), _usage(TOKENS), sse.DONE])
     if mode == "abort":
         return [_chunk("tok "), _chunk("tok "), _chunk("", "abort"), _usage(2), sse.DONE]
+    if mode == "empty":
+        return [_chunk("", "stop"), _usage(0), sse.DONE]
     if mode == "error":
         # vLLM: a top-level error event after partial text, then [DONE].
         return [_chunk("tok "), _chunk("tok "),
@@ -66,7 +68,7 @@ def _events(mode):
 
 def _mode(body):
     text = json.dumps(body)
-    for mode in ("done_text", "abort", "error", "ok"):
+    for mode in ("done_text", "abort", "error", "empty", "ok"):
         if f"mode:{mode}" in text:
             return mode
     return "ok"
@@ -163,6 +165,85 @@ def test_serving_keeps_normal_finishes_and_done_text():
         m = _serving_run(base, ["ok", "done_text"])
     assert (m["completed"], m["failed"], m["empty"]) == (2, 0, 0)
     assert m["total_output_tokens"] == 2 * TOKENS
+
+
+def _mm_run(tmp_path, monkeypatch, modes):
+    from gbench.core.config import BenchmarkConfig
+    from gbench.core.models import ModelConfig, ModelFormat
+    from gbench.runners.serving import ServingBenchmarkRunner
+
+    def prompt(tokenizer, length, prefix, phase, rep, batch, request_id):
+        if modes[rep] == "setup":
+            raise RuntimeError("prompt construction failed")
+        return f"mode:{modes[rep]} {request_id}", {}
+
+    with _ScriptedServer() as base:
+        cfg = BenchmarkConfig()
+        cfg.remote_endpoint = base
+        cfg.warmup_iterations = 0
+        cfg.num_iterations = len(modes)
+        cfg.output_lengths = [TOKENS]
+        runner = ServingBenchmarkRunner(cfg)
+        runner._mm_tokenizer = object()
+        monkeypatch.setattr(runner, "_resolve_model_id", lambda *args: "stub")
+        monkeypatch.setattr(runner, "_assert_mm_images_processed", lambda *args: 256)
+        monkeypatch.setattr(runner, "_metrics_snapshot", lambda: None)
+        monkeypatch.setattr(runner, "_get_output_path", lambda *args: tmp_path / "mm.json")
+        monkeypatch.setattr(runner.payloads, "filler_prompt", prompt)
+        monkeypatch.setattr(runner.payloads, "unique_image_jpeg", lambda *args: b"stub")
+        model = ModelConfig(short_name="stub", hf_model_id="stub", total_params_b=4.0)
+        return runner._run_mm_with_iterations(model, ModelFormat.REMOTE, 4, 4, manage_server=False)
+
+
+@pytest.mark.parametrize("modes, offered, completed, empty, failed, iterations_ok", [
+    (("ok", "ok"), 8, 8, 0, 0, 2),
+    (("ok", "error"), 8, 4, 0, 4, 1),
+    (("ok", "error", "ok"), 12, 8, 0, 4, 2),
+    (("error", "ok"), 8, 4, 0, 4, 1),
+    (("ok", "empty"), 8, 4, 4, 0, 1),
+    (("ok", "setup"), 4, 4, 0, 0, 1),
+])
+def test_mm_measured_iteration_outcomes(tmp_path, monkeypatch, modes, offered, completed,
+                                         empty, failed, iterations_ok):
+    m = _mm_run(tmp_path, monkeypatch, modes)
+    assert not m.get("failed")
+    assert m["iterations_requested"] == len(modes)
+    assert m["iterations_ok"] == iterations_ok
+    assert m["offered_requests"] == offered
+    assert m["completed_requests"] == completed
+    assert m["empty_requests"] == empty
+    assert m["failed_requests"] == failed
+    assert m["failure_rate"] == failed / offered
+    assert m["empty_rate"] == empty / offered
+    assert m["error_reasons"] == ({"stream_error": failed} if failed else {})
+    assert m["pooled_sample_count"] == completed
+    assert m["ttft_n"] == m["e2el_n"] == m["tpot_n"] == completed
+    assert m["itl_n"] == completed * (TOKENS - 1)
+    assert m["ignore_eos_observed"] == {"n": completed, "of": completed + empty}
+    for metric in ("request_throughput", "output_throughput"):
+        assert m[metric] > 0
+        assert (m[f"{metric}_cv_percent"] is None) == (iterations_ok == 1)
+    if iterations_ok == 1:
+        assert m["repeatability_valid"] is None
+        assert "p99_ttft_run_to_run_cv_percent" not in m
+    else:
+        assert isinstance(m["repeatability_valid"], bool)
+
+
+@pytest.mark.parametrize("mode", ["error", "empty"])
+def test_mm_no_successful_iterations_fail(tmp_path, monkeypatch, mode):
+    m = _mm_run(tmp_path, monkeypatch, (mode, mode))
+    assert m["failed"] is True
+    assert m["failure_kind"] == "harness"
+    assert m["failure_rate"] == (1.0 if mode == "error" else 0.0)
+    assert m["empty_rate"] == (1.0 if mode == "empty" else 0.0)
+    assert m["error_reasons"] == ({"stream_error": 8} if mode == "error" else {})
+    assert "no usable serving samples" in m["error"]
+    assert m["offered_requests"] == 8
+    assert m["iterations_ok"] == m["completed_requests"] == 0
+    assert m["failed_requests"] == (8 if mode == "error" else 0)
+    assert m["empty_requests"] == (8 if mode == "empty" else 0)
+    assert "request_throughput" not in m
 
 
 def _stress_records(base, modes):

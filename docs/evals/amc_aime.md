@@ -24,8 +24,12 @@ load, the suite raises instead of reporting a score over the other competition u
   Write your final answer as an integer at the end in the format: 'The final answer is X'."; with
   `--eval-thinking` the instruction says "step by step".
 - **Extraction:** the shared `final_number` extractor: the last `\boxed{}` first, then an explicit
-  answer anchor ("The final answer is", "Final Answer:"), then the last number in the reply.
-- **Scoring:** exact integer match against the gold answer (pass@1; avg@k with `--attempt-count k`).
+  answer anchor ("The final answer is", "Final Answer:"), then the last number in the reply. A boxed
+  or anchored answer written as a calculation counts with its result: `120 + 84 = 204` and
+  `204 = 120 + 84` are both 204. An `=` behind a word or a variable is not part of it
+  (`204, since x = 3` is 204). LaTeX thousands (`1{,}024`) are one number.
+- **Scoring:** exact match against the integer gold answer (pass@1; avg@k with `--attempt-count k`).
+  A decimal is not cut down: `37.5` does not match 37, `204.0` matches 204.
 - `--eval-limit N` takes N problems in total, stratified across the two competitions (never N per
   competition). The run logs its plan on its first line and records it as `eval_limit_plan`.
 

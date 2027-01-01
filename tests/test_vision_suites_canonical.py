@@ -625,15 +625,16 @@ def test_medxpertqa_passes_the_flag_and_declares_its_caps_as_official(medx_image
 # Comparability reasons describe what was scored (--eval-limit subsets)
 # --------------------------------------------------------------------------- #
 def test_bundled_detection_reason_counts_the_scored_images(monkeypatch):
-    trace = {"gold_answer": [], "response_text": "[]"}
+    traces = [{"gold_answer": [], "response_text": "[]", "source_sample_idx": i}
+              for i in range(5000)]
     monkeypatch.setattr(bundled_detection, "_load_bundled_detection_samples", lambda limit=None: [])
     monkeypatch.setattr(bundled_detection, "run_eval_suite",
-                        lambda **kw: {"accuracy": 0.0, "sample_traces": [dict(trace)] * 20})
+                        lambda **kw: {"accuracy": 0.0, "sample_traces": traces[:20]})
     res = bundled_detection.run_bundled_detection("m", "http://x/v1", 1, limit=20)
     reason = res["leaderboard_comparable_reason"]
     assert "on 20 of the 5,000 val2017 images (--eval-limit 20 subset)" in reason
     monkeypatch.setattr(bundled_detection, "run_eval_suite",
-                        lambda **kw: {"accuracy": 0.0, "sample_traces": [dict(trace)] * 5000})
+                        lambda **kw: {"accuracy": 0.0, "sample_traces": traces})
     reason = bundled_detection.run_bundled_detection("m", "http://x/v1", 1)["leaderboard_comparable_reason"]
     assert "on 5,000 of the 5,000 val2017 images" in reason and "--eval-limit" not in reason
 

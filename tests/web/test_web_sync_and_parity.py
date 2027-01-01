@@ -18,9 +18,13 @@
 from __future__ import annotations
 
 import asyncio
+import re
+from pathlib import Path
 
 import pytest
 
+from gbench import cli
+from gbench.smoke import COMPLETION_LOGPROB_SUITES
 from gbench.web import cli_contract
 from gbench.web.db import JobDatabase
 from gbench.web.progress import ProgressTracker
@@ -136,6 +140,46 @@ def test_schema_does_not_mutate_max_output_tokens_and_exempts_logprob():
             evals=["gsm8k"],
             max_model_len=4096,
         )
+
+
+@pytest.mark.parametrize("suite", sorted(COMPLETION_LOGPROB_SUITES))
+def test_a_small_window_needs_no_output_budget_for_a_logprob_suite(
+    suite, monkeypatch
+):
+    """These suites generate no answer: neither the CLI nor the Web schema may
+    refuse them because the default --max-output-tokens exceeds the window."""
+
+    class _Accepted(Exception):
+        pass
+
+    def _models(_args):
+        raise _Accepted  # reached only after the argument checks passed
+
+    monkeypatch.setattr(cli, "get_models_from_args", _models)
+    argv = ["--models", "org/m", "--num-gpus", "1", "--evals-only"]
+    argv += ["--max-model-len", "4096", "--dry-run", "--evals"]
+    with pytest.raises(_Accepted):
+        cli.main([*argv, suite])
+    with pytest.raises(SystemExit):
+        cli.main([*argv, "gsm8k"])
+    JobSpec(
+        mode="evals",
+        models=["org/m"],
+        num_gpus=1,
+        evals=[suite],
+        max_model_len=4096,
+    )
+
+
+def test_cli_preview_lists_the_same_logprob_suites():
+    source = Path(__file__).parents[2] / "web/src/utils/cliPreview.ts"
+    listed = re.search(
+        r"logprobAll = new Set\(\[(.*?)\]\)",
+        source.read_text(encoding="utf-8"),
+        re.DOTALL,
+    )
+    assert listed is not None
+    assert set(re.findall(r"'(\w+)'", listed[1])) == COMPLETION_LOGPROB_SUITES
 
 
 def test_progress_expands_audio_filters_licenses_and_tracks_specdec():

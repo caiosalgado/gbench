@@ -152,6 +152,14 @@ docstring).
   is not a known harness failure, so the trial stays the model's outcome, as Harbor's metrics
   count every trial without a reward as 0, with `exception_note` saying so (counted in
   `exceptions_kept_as_model_outcome`).
+* A terminal that died by itself (also `harness_error: "exception"`): Harbor's agent loop ends in
+  silence when the task container's tmux session is gone, and the verifier then scores the
+  unfinished work. gbench's patch (terminus_salvage_patch.install_terminal_check) looks again
+  and, when neither the model's commands nor an out-of-memory kill in the container explain it,
+  raises AgentTerminalDiedError: Harbor reruns the trial (TRIAL_MAX_RETRIES), and a last attempt
+  that ends the same way is a harness error, whatever reward the verifier gave (leaving out only
+  the failed ones would raise the score). Otherwise the trial stays the model's outcome with `terminal_note` (counted in
+  `terminals_ended_as_model_outcome` and named in `status_reason`).
 * A DNS failure (`harness_error: "dns"`): a trial that did not pass whose verifier could not
   resolve one of those package hosts before its tests started (swebench_common.verifier_dns_failure
   over verifier/test-stdout.txt), when something outside its container corroborates it: another
@@ -1644,6 +1652,12 @@ VERIFIER_OUTCOME_EXCEPTIONS = ("VerifierTimeoutError", "RewardFileNotFoundError"
 #: subclass, and an installed agent's ApiRateLimitError. The served endpoint is gbench's side of
 #: the run, not the model's. One list for the SWE family (swebench_common).
 ENDPOINT_EXCEPTIONS = swebench_common.ENDPOINT_EXCEPTIONS
+#: Raised by gbench's patch when the agent's terminal died and nothing of the model's explains it
+#: (terminus_salvage_patch.install_terminal_check). Harbor still runs the verifier after it, so it
+#: is a harness error whatever the reward: the agent was cut short.
+TERMINAL_DIED_EXCEPTION = terminus_salvage_patch.AgentTerminalDiedError.__name__
+#: Harbor's words in trial.log when its agent loop found the terminal gone and stopped.
+TERMINAL_ENDED_LOG = "Session has ended, breaking out of agent loop"
 #: A trial Harbor itself stopped.
 CANCELLED_EXCEPTIONS = ("CancelledError",)
 #: What the docker CLI prints when it cannot reach its daemon. Nothing in a task container can
@@ -1669,6 +1683,9 @@ def trial_exception_verdict(data: Dict[str, Any], reward: Optional[float]
     is set when the trial is a harness error, the note when an exception outside the known
     harness failures stays the model's outcome; (None, None) otherwise.
 
+    A terminal that died by itself (TERMINAL_DIED_EXCEPTION) is a harness error whatever the
+    reward: the verifier scored work the agent could not finish.
+
     No exception, or a reward (the verifier finished, and Harbor's metrics use it whatever else
     the trial recorded), is the model's outcome. Otherwise, by the phase the result records
     (Harbor sets `agent_execution.started_at` when the agent starts and `verifier.started_at`
@@ -1688,11 +1705,13 @@ def trial_exception_verdict(data: Dict[str, Any], reward: Optional[float]
       not a known harness failure, and Harbor's metrics count a trial without a reward as 0."""
     info = data.get("exception_info") if isinstance(data.get("exception_info"), dict) else {}
     exc = info.get("exception_type")
+    message = " ".join(str(info.get("exception_message") or "").split())
+    reason = f"{exc}: {message[:200]}" if message else str(exc)
+    if exc == TERMINAL_DIED_EXCEPTION:
+        return reason, None
     if not exc or reward is not None:
         return None, None
     exc = str(exc)
-    message = " ".join(str(info.get("exception_message") or "").split())
-    reason = f"{exc}: {message[:200]}" if message else exc
     if exc in CANCELLED_EXCEPTIONS or exc in ENDPOINT_EXCEPTIONS:
         return reason, None
     if exc in AGENT_OUTCOME_EXCEPTIONS:
@@ -1723,6 +1742,19 @@ def trial_exception_harness_error(data: Dict[str, Any], reward: Optional[float])
     """None when a trial's `result.json` (`data`) is the model's outcome, else the reason it is
     a harness error (trial_exception_verdict)."""
     return trial_exception_verdict(data, reward)[0]
+
+
+def trial_terminal_note(trial_dir: str, passed: bool) -> Dict[str, Any]:
+    """`{"terminal_note": ...}` when Harbor stopped the agent because its terminal had ended and
+    the trial stays the model's outcome, else {}. A passed trial needs no note."""
+    if passed or TERMINAL_ENDED_LOG not in _trial_text(trial_dir, "trial.log"):
+        return {}
+    return {"terminal_note": (
+        "the agent's terminal ended before the model finished, and Harbor stopped the agent "
+        "there; " + ("the model's own commands, or the container's memory limit, can explain it"
+                     if terminus_salvage_patch.enabled() else
+                     f"{terminus_salvage_patch.ENV_VAR} is off, so gbench did not check why")
+        + ": the trial stays the model's outcome")}
 
 
 def _parse_shard() -> Optional[Tuple[int, int]]:
@@ -2305,6 +2337,7 @@ def run_terminal_bench(
                                         "harness_error_reason": exc_why} if exc_why
                                        else trial_dns_harness_error(root, is_passed)),
                                     **({"exception_note": exc_note} if exc_note else {}),
+                                    **({} if exc_why else trial_terminal_note(root, is_passed)),
                                     **_truncation_livelock(root),
                                     "agent_turns": meta.get("n_episodes") or traj_steps,
                                     "summarization_count": meta.get("summarization_count"),
@@ -2353,7 +2386,8 @@ def run_terminal_bench(
         if trial_results:
             sample_traces = annotate_trials(trial_results)
             total = len(trial_results) - len(harness_trials)
-            correct = sum(1 for t in trial_results if t.get("passed"))
+            correct = sum(1 for t in trial_results
+                          if t.get("passed") and not t.get("harness_error"))
         elif job_stats:
             total, correct = _job_stats_totals(job_stats)
 
@@ -2365,6 +2399,11 @@ def run_terminal_bench(
                                 - len(parse_failures))
         harbor_rc = proc.returncode
         noted = [t for t in trial_results if t.get("exception_note")]
+        for t in harness_trials:
+            t.pop("terminal_note", None)                 # a DNS harness error: not the model's
+        ended = sum(1 for t in trial_results if t.get("terminal_note"))
+        if ended:
+            logger.warning("[%s] %s.", suite, ended_terminals_note(ended))
         if noted:
             logger.warning(
                 "[%s] %d trial(s) raised an exception while the agent ran that is not "
@@ -2512,6 +2551,7 @@ def run_terminal_bench(
                 str(t["exception"]) for t in trial_errors).items())),
             "exceptions_kept_as_model_outcome": dict(sorted(collections.Counter(
                 str(t["exception"]) for t in noted).items())),
+            "terminals_ended_as_model_outcome": ended,
             "harness_errors": {k: v for k, v in (("exception", len(exc_trials)),
                                                  ("dns", len(dns_trials)),
                                                  ("parse", len(parse_failures)),
@@ -2530,8 +2570,9 @@ def run_terminal_bench(
             "status_reason": _with_note(harness_status_reason(
                 exc=len(exc_trials), dns=len(dns_trials), parse=len(parse_failures),
                 missing=missing_tasks, expected_trials=expected_tasks * n_trials,
-                returncode=harbor_rc), model_outcome_exceptions_note(dict(collections.Counter(
-                    str(t["exception"]) for t in noted)))),
+                returncode=harbor_rc), _with_note(model_outcome_exceptions_note(dict(
+                    collections.Counter(str(t["exception"]) for t in noted))),
+                    ended_terminals_note(ended)) or ""),
             "trial_max_retries": TRIAL_MAX_RETRIES,
             "dataset_cache": dataset_cache,
             "task_image_prepull": prepull,
@@ -2557,6 +2598,15 @@ def model_outcome_exceptions_note(kept: Dict[str, int]) -> str:
     return (f"{n} trial(s) raised an exception not known as a harness failure while the agent "
             f"ran and are scored as the model's outcome (exceptions_kept_as_model_outcome: "
             + ", ".join(f"{k} x{v}" for k, v in sorted(kept.items())) + ")")
+
+
+def ended_terminals_note(ended: int) -> str:
+    """The status_reason clause for trials whose terminal ended before the model finished and
+    that are scored as the model's outcome ("" when there is none)."""
+    if not ended:
+        return ""
+    return (f"{ended} trial(s) stopped because the agent's terminal ended and are scored as the "
+            "model's outcome (terminals_ended_as_model_outcome, terminal_note on the trial)")
 
 
 def _with_note(reason: Optional[str], note: str) -> Optional[str]:
@@ -2840,6 +2890,8 @@ def merge_harbor_shards(results: List[Dict[str, Any]], *,
             "harness errors, left out of the score: " + exits)
     kept_as_model = _counter_sum([r.get("exceptions_kept_as_model_outcome") for r in results])
     status_reason = _with_note(status_reason, model_outcome_exceptions_note(kept_as_model))
+    ended = sum(int(r.get("terminals_ended_as_model_outcome") or 0) for r in results)
+    status_reason = _with_note(status_reason, ended_terminals_note(ended))
     images = {str(r.get("shard") or "?"): r.get("harness_image") for r in ran}
     labels = {json.dumps({k_img: (img or {}).get(k_img) for k_img in ("harbor", "lock")}, sort_keys=True)
               for img in images.values()}
@@ -2863,6 +2915,7 @@ def merge_harbor_shards(results: List[Dict[str, Any]], *,
         "trial_errors": sum(int(r.get("trial_errors") or 0) for r in results),
         "trial_exceptions": _counter_sum([r.get("trial_exceptions") for r in results]),
         "exceptions_kept_as_model_outcome": kept_as_model,
+        "terminals_ended_as_model_outcome": ended,
         "harness_image": common_image,
         "harness_image_by_shard": images,
         "harness_image_note": (None if common_image is not None else

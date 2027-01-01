@@ -476,10 +476,35 @@ _SAFE_JOIN_SITECUSTOMIZE = (
 )
 
 
+_DEFAULT_TIMEOUT_S = 3600.0
+
+
 def _default_workers(cpu_count: Optional[int] = None) -> int:
-    """Evaluator worker count capped at OmniDocBench's documented 13-worker ceiling."""
+    """Evaluator worker count, honoring GBENCH_OMNIDOCBENCH_WORKERS when set, else capped at
+    OmniDocBench's documented 13-worker ceiling."""
+    raw = os.environ.get("GBENCH_OMNIDOCBENCH_WORKERS")
+    if raw is not None and raw.strip():
+        try:
+            n = int(raw.strip())
+        except ValueError as e:
+            raise ValueError(f"GBENCH_OMNIDOCBENCH_WORKERS must be a positive integer, got {raw!r}") from e
+        if n < 1:
+            raise ValueError(f"GBENCH_OMNIDOCBENCH_WORKERS must be >= 1, got {n}")
+        return n
     cpus = os.cpu_count() if cpu_count is None else cpu_count
     return max(1, min(_DEFAULT_MAX_WORKERS, (cpus or 8) // 3))
+
+
+def _scorer_timeout_s() -> Optional[float]:
+    """Wall-clock timeout (seconds) for the evaluator container; 0 or negative disables it."""
+    raw = os.environ.get("GBENCH_OMNIDOCBENCH_TIMEOUT_S")
+    if raw is None or not raw.strip():
+        return _DEFAULT_TIMEOUT_S
+    try:
+        val = float(raw.strip())
+    except ValueError as e:
+        raise ValueError(f"GBENCH_OMNIDOCBENCH_TIMEOUT_S must be numeric, got {raw!r}") from e
+    return val if val > 0 else None
 
 
 def _format_failure_output(proc: Any) -> str:
@@ -528,10 +553,13 @@ def _build_command(
         "export PYTHONPATH=\"/tmp/gbench_site${PYTHONPATH:+:$PYTHONPATH}\"\n"
         "python pdf_validation.py --config configs/gbench_end2end.yaml"
     )
+    mem_limit = (os.environ.get("GBENCH_OMNIDOCBENCH_MEMORY") or "").strip()
+    mem_args = ["--memory", mem_limit] if mem_limit else []
     return [
         "docker", "run", "--rm",
         "--name", name,
         *container_resource_args(),
+        *mem_args,
         "--network", "none",
         "--entrypoint", "bash",
         "-v", f"{gt_json}:/workspace/gt/gt.json:ro",
@@ -702,9 +730,25 @@ def _score_pages_in(result: Dict[str, Any], workdir: str, *, image: str,
         json.dump(kept, f, ensure_ascii=False)
 
     workers = _default_workers()
-    cmd = _build_command(image, gt_json, pred_dir, out_dir, workers)
-    logger.info("omnidocbench: scoring %d pages via %s (workers=%d)", len(kept), image, workers)
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    timeout_s = _scorer_timeout_s()
+    container_name = f"gbench-omnidocbench-{uuid.uuid4().hex[:12]}"
+    cmd = _build_command(image, gt_json, pred_dir, out_dir, workers, container_name=container_name)
+    logger.info("omnidocbench: scoring %d pages via %s (workers=%d, timeout_s=%s)",
+                len(kept), image, workers, timeout_s)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
+    except subprocess.TimeoutExpired as e:
+        try:
+            subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, timeout=30)
+        except (subprocess.SubprocessError, OSError) as rm_err:
+            logger.warning("omnidocbench: failed to remove timed-out container %s: %s",
+                           container_name, rm_err)
+        raise RuntimeError(
+            f"omnidocbench: evaluator container {container_name!r} timed out after {timeout_s}s "
+            f"(killed and removed). Lower GBENCH_OMNIDOCBENCH_WORKERS (was {workers}) or raise "
+            f"GBENCH_OMNIDOCBENCH_TIMEOUT_S. Saved reply journal can be re-scored without "
+            f"re-running generation."
+        ) from e
 
     summary = _parse_summary(out_dir)
     if not summary:

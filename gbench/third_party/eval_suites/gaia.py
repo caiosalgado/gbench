@@ -97,6 +97,7 @@ from .base import (OfficialSampling, ToolLoopProtocol, apply_shard, run_eval_sui
 from .base import MODELS_NOT_SERVED_PREFIX, gemini_api_keys, gemini_key_live_valid
 from .metrics import record_budget_cutoffs
 from .sampling import presharded_for_base, stratified_sample
+from .vqa_common import _close_label_emphasis, _strip_markdown
 
 logger = logging.getLogger(__name__)
 
@@ -366,21 +367,28 @@ def _question_scorer(model_answer: str, ground_truth: str) -> bool:
     return _normalize_str(ma) == _normalize_str(gt)
 
 
-_FINAL_ANSWER_RE = re.compile(r"FINAL\s+ANSWER\s*:?\s*(.*)", re.IGNORECASE)
+#: The template's marker with the markdown a chat model puts around it: group 1 an emphasis run
+#: opened before it ("**FINAL ANSWER: 42**"), group 2 one closed before the colon ("**FINAL
+#: ANSWER**: 42") or, group 3, after it ("**FINAL ANSWER:** 42"); group 4 the answer's line.
+_MARKER = r"([*_]{0,3})FINAL\s+ANSWER([*_]{0,3})\s*%s\s*(?:([*_]{1,3})\s+)?(.*)"
+_FINAL_ANSWER_RE = re.compile(_MARKER % ":", re.IGNORECASE)
+_BARE_MARKER_RE = re.compile(_MARKER % "", re.IGNORECASE)
 
 
 def _extract_final_answer(text: str) -> str:
-    """Text after the last `FINAL ANSWER` marker.
+    """Text after the last `FINAL ANSWER:` marker, without the markdown around it (a reply with
+    no such marker: after the last `FINAL ANSWER` without a colon).
 
-    The old version sliced a fixed `len("FINAL ANSWER: ")` == 14 characters past the
-    marker, so any spacing other than exactly `FINAL ANSWER: ` mis-cut the answer:
-    `FINAL ANSWER:42` lost its first two characters and `FINAL ANSWER:  42` kept a
-    stray space. It also took the FIRST marker, not the model's last word on it.
+    The official scorer reads "42**" as no number and compares list elements with their
+    punctuation, so markdown left on the answer scores a right one as wrong.
     """
-    matches = _FINAL_ANSWER_RE.findall(text or "")
-    if not matches:
+    found = _FINAL_ANSWER_RE.findall(text or "") or _BARE_MARKER_RE.findall(text or "")
+    if not found:
         return ""
-    return matches[-1].strip().splitlines()[0].strip() if matches[-1].strip() else ""
+    opened, closed, closed_after, answer = found[-1]
+    if len(answer) > 300:       # prose or a loop, not an answer (_strip_markdown is not linear)
+        return answer.strip()
+    return _strip_markdown(_close_label_emphasis(opened, closed or closed_after, answer))
 
 
 def _eval_gaia(response_text: str, gold_target: Any) -> bool:
@@ -883,8 +891,8 @@ def reasoning_trace(trace: Dict[str, Any], steps: List[Tuple[str, Any, str]]) ->
 def submission_lines(traces: List[Dict[str, Any]],
                      steps: Dict[int, List[Tuple[str, Any, str]]]) -> List[Dict[str, str]]:
     """One leaderboard line per task, in dataset order: `task_id`, `model_answer` (the text after
-    the last FINAL ANSWER marker, the string the leaderboard's question_scorer grades; empty when
-    the model gave none), `reasoning_trace`."""
+    the last FINAL ANSWER marker without markdown around it, the string the leaderboard's
+    question_scorer grades; empty when the model gave none), `reasoning_trace`."""
     lines = []
     for t in sorted(traces, key=lambda x: x["sample_idx"]):
         task_id = str((t.get("extra_payload") or {}).get("task_id") or "")

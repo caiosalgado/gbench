@@ -44,7 +44,8 @@ Every eval result carries, besides its scores and `sample_traces`: `served_model
 it was measured under: temperature, `--max-output-tokens`, thinking, `--eval-limit`, shard,
 `--eval-n-shot`, soft tokens, `--attempt-count`, routed categories, the served id and window, the
 judge and search cascades, the serve settings, the suite's run-shaping env knobs), `scaffold_id`,
-`subject_id`, `gbench` (the commit), `finished_at`, `eval_limit`, `canonical_sync`, and
+`subject_id`, `gbench` (the commit), `finished_at`, `eval_limit`, `canonical_sync`,
+`served_max_model_len_source` when `--max-model-len`, not the endpoint, gave the window, and
 `reused_from` when `--skip-existing` reused it. A run-level flag a suite did not apply is said on
 the result: `max_output_tokens_note`, `attempts.not_applied`, `temperature_applied` /
 `temperature_note`, `thinking_applied` / `thinking_note`, and `shard_applied` /
@@ -125,10 +126,20 @@ difference B-A with a 95% interval, the questions B wins, loses and ties, a p-va
 - **Test.** When every question scores 0 or 1: the exact two-sided McNemar test with the
   Bonett-Price interval. Otherwise: a finite-sample bounded-mean betting test with an inverted
   95% interval. This assumes independent question-level differences in [-1,1] with a common
-  conditional mean, not symmetric differences. A fixed interior stake of 0.9 avoids
-  zero-valued endpoint factors; the test can be conservative. p-values are
+  conditional mean, not symmetric differences. The test averages bets at fixed stakes from
+  0.9 down to 0.01, so that small differences can be found when there are many questions; it can
+  still be conservative. p-values are
   Holm-adjusted over the suites compared (`p Holm`); intervals are not adjusted. A verdict of
   `higher` needs an adjusted p below 0.05, and an interval, where there is one, without 0.
+  gBench repeats this check over the same suites using only questions both runs fully scored.
+  A suite with no such questions enters the second Holm adjustment with p = 1. If this check
+  changes the verdict for a fully scored suite, its note gives the second adjusted p-value.
+- **Perception Test.** Several questions about one video can succeed or fail together. When
+  `perception_test` questions share a video, the test and interval assume independence between
+  videos for the fixed set of questions. The scores, N and win counts still count questions.
+  For the bounded test, divide each video's total paired difference by the largest question
+  count on any video. Scale the interval back to the mean per question. The report includes
+  the number of videos. With one question per video the usual test applies.
 - **Unscored and lost samples** count as 0 and are counted (`unscored_*`, `missing_*`). A saved
   headline leaves unscored samples out, so the two numbers can differ; a note then gives both. A
   difference that disappears when those samples are left out is reported as `no clear difference`.
