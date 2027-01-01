@@ -708,3 +708,14 @@ def test_sse_logs_disconnect_after_task_finishes_retrieves_exception(
     asyncio.run(_run())
     assert log_stream.closed
     assert loop_errors == []
+
+
+def test_compare_rejects_duplicate_run_ids(tmp_path):
+    _, client, _ = _build_test_client(tmp_path)
+    headers = {"Authorization": "Bearer bootstrap-secret-token-1234567890"}
+    with client:
+        response = client.get(
+            "/api/runs/compare?run_ids=r1,r1", headers=headers
+        )
+        assert response.status_code == 400
+        assert "distinct" in response.json()["detail"]

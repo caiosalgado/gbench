@@ -164,6 +164,7 @@ SUITE_LICENSES: Dict[str, SuiteLicenseInfo] = {
     "coco_caption": _lic("undeclared", "undeclared"),
     "docvqa": _lic("apache-2.0", "permissive"),
     "infographicvqa": _lic("apache-2.0", "permissive"),
+    "mathvision": _lic("mit", "permissive"),
     "mmmu_pro": _lic("apache-2.0", "permissive"),
     "omnidocbench": _lic("undeclared", "undeclared"),
     "perception_test": _lic("cc-by-4.0", "permissive"),

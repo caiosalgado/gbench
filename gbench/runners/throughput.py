@@ -802,28 +802,15 @@ class ThroughputBenchmarkRunner:
         # Deduplicate configs because batch_size is NOT used by vllm bench throughput.
         # The batch_size parameter was removed from the CLI in newer vLLM versions.
         # Without deduplication, we'd run the exact same benchmark multiple times.
-        if multimodal:
-            # Multimodal: dedupe by (output_length, num_prompts)
-            seen_configs = set()
-            deduplicated_configs = []
-            for cfg in configs:
-                key = (cfg["output_length"], cfg["num_prompts"])
-                if key not in seen_configs:
-                    seen_configs.add(key)
-                    deduplicated_configs.append(cfg)
-            configs = deduplicated_configs
-        else:
-            # Text: dedupe by (input_length, output_length, num_prompts)
-            seen_configs = set()
-            deduplicated_configs = []
-            for cfg in configs:
-                key = (cfg["input_length"], cfg["output_length"], cfg["num_prompts"])
-                if key not in seen_configs:
-                    seen_configs.add(key)
-                    deduplicated_configs.append(cfg)
-            configs = deduplicated_configs
-
+        seen_configs = set()
+        deduplicated_configs = []
         for cfg in configs:
+            key = (cfg["input_length"], cfg["output_length"], cfg["num_prompts"])
+            if key not in seen_configs:
+                seen_configs.add(key)
+                deduplicated_configs.append(cfg)
+
+        for cfg in deduplicated_configs:
             try:
                 # Wait for GPU memory from previous run to be reclaimed
                 self._wait_for_gpu_memory()
@@ -936,9 +923,11 @@ class ThroughputBenchmarkRunner:
                 # the aggregate lives only in summary.json.
                 try:
                     lm = self.config.log_manager
-                    _in = "img" if multimodal else cfg["input_length"]
+                    input_tag = (
+                        f"mm{cfg['input_length']}" if multimodal else cfg["input_length"]
+                    )
                     out_file = lm.get_throughput_result_path(
-                        model.short_name, format.value, _in,
+                        model.short_name, format.value, input_tag,
                         cfg["output_length"], cfg["batch_size"])
                     lm.save_result(out_file, result)
                 except Exception as _se:
@@ -968,13 +957,13 @@ class ThroughputBenchmarkRunner:
         *,
         model: ModelConfig,
         format: ModelFormat,
-        text_len: int,
+        input_length: int,
         output_length: int,
         iteration: Optional[int],
         stdout: str,
         stderr: str,
     ) -> Optional[Path]:
-        """Persist full stdout/stderr for one MM throughput subprocess run."""
+        """Save one MM iteration's output under its requested input length."""
         if not getattr(self.config, "enable_logging", True):
             return None
         lm = getattr(self.config, "log_manager", None)
@@ -985,7 +974,7 @@ class ThroughputBenchmarkRunner:
             log_file = lm.get_throughput_log_path(
                 model.short_name,
                 format.value,
-                f"mm{text_len}",
+                f"mm{input_length}",
                 output_length,
                 batch_tag,
             )
@@ -1209,7 +1198,7 @@ class ThroughputBenchmarkRunner:
             mm_log_path = self._save_mm_throughput_log(
                 model=model,
                 format=format,
-                text_len=text_len,
+                input_length=int(input_length),
                 output_length=int(output_length or 128),
                 iteration=iteration,
                 stdout=result.stdout,

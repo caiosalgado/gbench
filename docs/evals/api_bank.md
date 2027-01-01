@@ -21,8 +21,9 @@ tracks each:
 - **Response quality**: ROUGE-L F over the AI-turn generations.
 - **Level-3 sample success rate**: `lv3_evaluator.py`'s `(50 - #dialogues-with-any-errored-step)/50`.
   That formula assumes every one of the 245 Level-3 call steps was predicted, so gBench computes
-  it only on a run that scored all of them (`dimension_scores.L3_sample_success` is `null` on an
-  `--eval-limit` subset, and `L3_sample_success_note` says why). A dialogue whose only failed steps
+  it only on a run that attempted each step exactly once. A subset missing a step or a run
+  with `--attempt-count` greater than one gets `null` for `dimension_scores.L3_sample_success`
+  and an explanation in `L3_sample_success_note`. A dialogue whose only failed steps
   are harness errors (below) has no known outcome and leaves the denominator, which the note
   records.
 
@@ -168,6 +169,12 @@ with or without `--thinking`, as `ChatGPTWrapper` (and `GPT4Wrapper`, which `eva
 builds) sends none: the server grants the room left in the context window, `--max-output-tokens`
 is not applied (`max_output_tokens_note` says so), and a reply cut off at the end of the context
 window is counted in `truncated_responses`, as it would be cut off upstream.
+
+With `--attempt-count` greater than one, `attempts.avg_at_k` measures the fraction of scored
+calls that succeeded across all levels. The headline still gives each level equal weight.
+`pass_at_k` counts steps with at least one successful call and `pass_hat_k` requires every
+attempt to succeed. Only steps with all attempts scored enter `pass_hat_k`. Response quality
+stays separate in `dimension_scores`.
 
 ## Messages
 

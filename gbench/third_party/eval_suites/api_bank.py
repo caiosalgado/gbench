@@ -1007,14 +1007,33 @@ def run_api_bank(
     if not samples:
         raise RuntimeError("api_bank produced no samples")
 
-    limit_plan = base_suite_plan("api_bank", samples, limit, run_attempts(kwargs))
+    attempts = run_attempts(kwargs)
+    limit_plan = base_suite_plan("api_bank", samples, limit, attempts)
+    l3_errored: set = set()
+
+    async def score(traces: List[Dict[str, Any]]) -> None:
+        # Level 3 shares a ToolManager. Execute in dataset order, as before,
+        # even if the replies arrived out of order.
+        traces.sort(key=lambda t: t["sample_idx"])
+        l3_errored.update(_score_traces(d, traces) or set())
+        for t in traces:
+            if t["status"] == "PENDING_JUDGE":
+                t["status"] = "TRUNCATED" if t["health"] in ("truncated", "looping") else "OK"
+            # The binary counts and @k metrics are for calls. Keep the
+            # response track out of that tally until we read its ROUGE-L.
+            if t.get("api_bank_track") == "response" and not t.get("scoring_excluded"):
+                t["scoring_excluded"] = t["excluded_by_protocol"] = True
+
     res = run_eval_suite(
         eval_name="api_bank",
         model_name=model_name,
         base_url=base_url,
         concurrency=concurrency,
         samples=samples,
-        eval_fn=lambda pred, gold: False,  # placeholder; real scoring is execution-based below
+        async_eval_fn=score,
+        declared_scoring_mode="deterministic",
+        supports_attempts=True,
+        attempt_count=attempts,
         thinking=enable_thinking,
         extra_payload=kwargs.get("extra_payload"),
         limit=None,  # already limited above
@@ -1023,7 +1042,12 @@ def run_api_bank(
     )
 
     traces = res.get("sample_traces", []) or []
-    l3_errored, l3_unknown = _l3_dialogues(traces, _score_traces(d, traces) or set())
+    # A response with a ROUGE-L score is not a failed or unscored step.
+    for t in traces:
+        if t.get("api_bank_track") == "response" and t.pop("excluded_by_protocol", False):
+            t.pop("scoring_excluded", None)
+    res["scoring_excluded"] = sum(1 for t in traces if t.get("scoring_excluded"))
+    l3_errored, l3_unknown = _l3_dialogues(traces, l3_errored)
 
     def pick(level, track):
         return [t.get("api_bank_score") for t in traces
@@ -1041,7 +1065,11 @@ def run_api_bank(
     l3_run = [t for t in traces if t.get("api_bank_level") == 3 and t.get("api_bank_track") == "api"]
     known = L3_DIALOGUES - len(l3_unknown)
     l3_note = None
-    if l3_run and len(l3_run) == l3_call_steps and known > 0:
+    if attempts > 1:
+        dims["L3_sample_success"] = None
+        l3_note = ("not computed: lv3_evaluator needs one prediction per Level-3 call step, "
+                   f"this run made {attempts} attempts per step")
+    elif l3_run and len(l3_run) == l3_call_steps and known > 0:
         dims["L3_sample_success"] = round(100.0 * (known - len(l3_errored)) / known, 2)
         if l3_unknown:
             l3_note = (f"over {known} of the {L3_DIALOGUES} dialogues: {len(l3_unknown)} "
@@ -1061,20 +1089,8 @@ def run_api_bank(
     res["dimension_scores"] = dims
     if l3_note:
         res["L3_sample_success_note"] = l3_note
-    # run_eval_suite tallied the placeholder verdicts (all wrong); count the scored call-track
-    # verdicts instead, per level (the L{1,2,3}_call numbers). Response ROUGE-L is not a
-    # correct/total metric and stays in dimension_scores.
-    cats: Dict[str, Dict[str, int]] = {}
-    for t in scored_calls:
-        if t.get("category"):
-            st = cats.setdefault(t["category"], {"correct": 0, "total": 0})
-            st["total"] += 1
-            st["correct"] += int(bool(t.get("is_correct")))
-    res["category_accuracy"] = {c: {**st, "accuracy": round(100.0 * st["correct"] / st["total"], 2)}
-                                for c, st in sorted(cats.items())}
     # The headline is over the call track: its steps are the questions shown next to it; the
     # response track (ROUGE-L) is reported apart.
-    res["correct_answers"] = sum(1 for t in scored_calls if t.get("is_correct"))
     res["total_questions"] = len(call_traces)
     res["effective_n"] = len(scored_calls)
     res["response_track_samples"] = sum(1 for t in traces if t.get("api_bank_track") == "response")

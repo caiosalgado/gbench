@@ -73,7 +73,9 @@ METHODOLOGY_COMPONENTS: Dict[str, int] = {
     # SpecDec only (serving and stress version their request content as "payload").
     # 2: on vLLM a cache_salt per sweep point, and another for its warmup, so no point is
     # measured on the prefixes an earlier point or the warmup cached.
-    "specdec_payload": 2,
+    # 3: no 100-connection cap on the client, and a category's tokens/s uses its share of the
+    # wall time, not its request time over the requested concurrency.
+    "specdec_payload": 3,
 }
 
 

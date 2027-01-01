@@ -18,6 +18,7 @@
 import json
 import sys
 
+import pytest
 from fastapi.testclient import TestClient
 
 from gbench.core.config import GpuInfo
@@ -218,6 +219,118 @@ def test_perf_personal_and_throughput_no_midrun_overcount(tmp_path):
         json.dumps({"run_fingerprint": {"engine": "vllm-bench-throughput"}})
     )
     assert recovered.snapshot().completed == 2
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        (
+            {
+                "multimodal_only": True,
+                "throughput_only": True,
+                "input_lengths": [128, 512, 128],
+                "output_lengths": [64, 32, 64],
+            },
+            4,
+        ),
+        (
+            {
+                "throughput_only": True,
+                "input_lengths": [128, 512, 128],
+                "output_lengths": [64, 32, 64],
+            },
+            8,
+        ),
+        (
+            {
+                "throughput_only": True,
+                "campaigns": ["chat-like", "decode-heavy"],
+            },
+            4,
+        ),
+        (
+            {
+                "remote_endpoint": "http://127.0.0.1:18000/v1",
+                "tokenizer": "org/m",
+                "input_lengths": [128, 512],
+                "output_lengths": [64, 32],
+                "no_stress_test": True,
+            },
+            4,  # Only the 2 serving batch sizes in each modality.
+        ),
+    ],
+)
+def test_mm_throughput_planned_total(options, expected):
+    spec = JobSpec(
+        mode="performance",
+        models=["m"],
+        num_gpus=1,
+        batch_sizes=[1, 4],
+        **options,
+    )
+    tracker = ProgressTracker(spec)
+    assert tracker.snapshot().total is None
+    tracker.feed_line("Remote model m (m) supports multimodal requests.")
+    assert tracker.snapshot().total == expected
+
+
+@pytest.mark.parametrize("first_input_tag", ["mm128", "img"])
+def test_mm_throughput_progress_recovers_finalized_artifacts(
+    tmp_path, first_input_tag
+):
+    run_dir = tmp_path / "run"
+    perf_dir = run_dir / "performance"
+    perf_dir.mkdir(parents=True)
+    (run_dir / "metadata.json").write_text(
+        json.dumps(
+            {"model_metadata": [{"id": "m", "supports_multimodal": True}]}
+        ),
+        encoding="utf-8",
+    )
+    spec = JobSpec(
+        mode="performance",
+        models=["m"],
+        num_gpus=1,
+        multimodal_only=True,
+        throughput_only=True,
+        input_lengths=[128, 512],
+        output_lengths=[64],
+    )
+    first = perf_dir / f"throughput_m_hf_in{first_input_tag}_out64_b1.json"
+    second = perf_dir / "throughput_m_hf_inmm512_out64_b1.json"
+    first.write_text("{}", encoding="utf-8")
+    tracker = ProgressTracker(spec, run_dir)
+    assert tracker.snapshot().total == 2
+    assert tracker.snapshot().completed == 0
+
+    tracker.feed_line("Running throughput benchmarks (multimodal)...")
+    tracker.feed_line("MM iteration 1/1")
+    tracker.feed_line("output_tokens_per_second: 70.0")
+    for path, nominal in ((first, 128), (second, 512)):
+        path.write_text(
+            json.dumps(
+                {
+                    "run_fingerprint": {"multimodal": True},
+                    "input_length_nominal": nominal,
+                }
+            ),
+            encoding="utf-8",
+        )
+        expected = 1 if path == first else 2
+        assert (
+            tracker.snapshot().completed == expected
+        )  # A log and its artifact count once.
+        assert ProgressTracker(spec, run_dir).snapshot().completed == expected
+
+    detail = GcsSyncManager(tmp_path).get_run_detail("run")
+    assert set(detail["files"]) >= {
+        f"performance/{first.name}",
+        f"performance/{second.name}",
+    }
+    assert {row["input_length_nominal"] for row in detail["results"]} == {
+        128,
+        512,
+    }
 
 
 def test_evals_serial_pool_and_preflight(tmp_path):

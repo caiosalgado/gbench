@@ -102,11 +102,12 @@ Per suite:
 
 - The suite's own prerequisite check, called exactly as its runner calls it first:
   `check_<suite>_prerequisites` (agents_last_exam, bigcodebench, biomysterybench, chartography,
-  complex_constraints, cybergym, deepswe, multipl_e, officeqa_pro, ojbench, perception_test,
-  programbench, spider2, coco_caption, complexfuncbench, gaia, gaia2, mobilegym, mobilegym_pp,
-  skillsbench, swe_atlas_qna, terminal_bench, terminal_bench_4, terminal_bench_science, toolbench,
-  wildclawbench, putnam, putnam_formal, swe_lancer, ui_control_osworld), the MCP image and
-  server-credential checks (mcp_atlas, mcp_bench), the MathArena image check
+  complex_constraints, cybergym, deepswe, mathvision, multipl_e, officeqa_pro, ojbench,
+  perception_test, programbench, spider2, coco_caption, complexfuncbench, gaia, gaia2, mobilegym,
+  mobilegym_pp, skillsbench, swe_atlas_qna, terminal_bench, terminal_bench_4,
+  terminal_bench_science, toolbench, wildclawbench, putnam, putnam_formal, swe_lancer,
+  ui_control_osworld), the MCP image and server-credential checks (mcp_atlas, mcp_bench), the
+  MathArena image check
   (aime, hmmt), the checkout and image checks of aider_polyglot, livebench, omnidocbench,
   gorilla_apibench, api_bank, cyberseceval, nestful and ruler, the isolated `check_binop_evaluator`
   bubblewrap check (Seatbelt on macOS; acebench), the code-execution sandbox (bubblewrap on Linux,

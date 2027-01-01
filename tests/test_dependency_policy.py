@@ -96,6 +96,8 @@ _PLUGIN_FILES = {"swe_bench_pro_agentic.py", "jetski_agent.py", "slashbin_agent.
 #: Directories whose code does not run in gbench's own interpreter.
 _NOT_HOST = {
     "gbench/docker": "each helper runs inside its suite's local image",
+    "gbench/third_party/eval_suites/_mathvision_vendor": (
+        "MATH-Vision's scorer runs inside the suite's local image"),
     "gbench/third_party/eval_suites/_swelancer_adapter": (
         "SWE-Lancer's harness adapter; gbench does not import it (swe_lancer is not registered)"),
 }

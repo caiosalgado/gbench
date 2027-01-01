@@ -106,6 +106,7 @@ dev = [
 #     only for the maintained-engine route); multi_swe_bench -> Docker + the 'docker' SDK and
 #     the 'multi-swe-bench' package (scored by its own harness).
 #   - hmmt / aime -> Docker plus the local image gbench-matharena:b89f2f0a (MathArena's grader).
+#   - mathvision -> Docker plus the local image gbench-mathvision:96ba5622 (the authors' scorer).
 #   - ojbench -> Docker plus the local image gbench-ojbench:5e94480b (ojbench + the DMOJ judge-server,
 #     PyPy3 and g++ in it; docker/ojbench.Dockerfile) and the 7.85 GB testdata - see
 #     docs/evals/ojbench.md.
@@ -287,6 +288,8 @@ gbench = [
     "third_party/eval_suites/*.py",
     "third_party/eval_suites/_ifeval_vendor/LICENSE",
     "third_party/eval_suites/_ifeval_vendor/*.py",
+    "third_party/eval_suites/_mathvision_vendor/LICENSE",
+    "third_party/eval_suites/_mathvision_vendor/*.py",
     "third_party/eval_suites/_officeqa_vendor/LICENSE",
     "third_party/eval_suites/_officeqa_vendor/*.py",
     "third_party/eval_suites/_swelancer_adapter/*.py",

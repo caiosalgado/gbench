@@ -63,6 +63,12 @@ MIT License (permission notice: see "MIT License text" below)
     that set other_params.huggingface_id, from the same commit.
     Copyright (c) 2024 SRI Lab, ETH Zurich (full text in matharena_src/LICENSE).
 
+* gbench/third_party/eval_suites/_mathvision_vendor/ and mathvision.py
+    evaluation/evaluate.py and evaluation/utils.py of
+    github.com/mathllm/MATH-V at commit 96ba5622, byte for byte;
+    mathvision.py has the prompt of its models/Qwen-VL.py.
+    Copyright (c) 2021 Dan Hendrycks (its LICENSE file, copied into the folder).
+
 * gbench/third_party/eval_suites/multipl_e.py (DSPy part)
     Text rendered by, and the parse logic of, DSPy 3.0.0b1's ChatAdapter
     (github.com/stanfordnlp/dspy, tag 3.0.0b1).

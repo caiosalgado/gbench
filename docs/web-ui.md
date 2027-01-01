@@ -89,7 +89,7 @@ The explorer merges local runs and private GCS runs into one table tagged `Local
 
 ### Compare View (`/compare`)
 
-Side-by-side comparison requires at least two runs sharing a single `scaffold_id` with no `run_shape` or commit divergences. Single or incomplete runs show a *Provenance Incomplete / Single Run* banner instead of confirming comparability. Eval rows key by `(eval_name, model_short, thinking)` so multi-model and thinking/no-thinking runs stay separate, alongside Serving, Throughput, Stress, and SpecDec comparisons when present.
+Compare certifies at least two distinct runs only when every aligned condition and result has matching scaffold provenance across runs and there are no run-shape or commit divergences. Different pillars can have different scaffold IDs. A matching condition can supply a missing result ID when it identifies a single scaffold. Single or incomplete runs show a *Provenance Incomplete / Single Run* banner instead of confirming comparability. Eval rows key by `(eval_name, model_short, thinking)` so multi-model and thinking/no-thinking runs stay separate, alongside Serving, Throughput, Stress, and SpecDec comparisons when present.
 
 ## Private GCS Bucket Sync and Fail-Closed Redaction
 

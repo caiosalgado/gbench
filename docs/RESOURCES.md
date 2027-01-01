@@ -137,6 +137,7 @@ until it is provisioned.
 * **COCO Caption**: image captioning (CIDEr) on the Karpathy 5k test split, lmms-eval coco_karpathy_test protocol ([Setup Guide](evals/coco_caption.md) | `https://huggingface.co/datasets/yerevann/coco-karpathy` | `https://huggingface.co/datasets/lmms-lab/COCO-Caption`)
 * **DocVQA**: question answering over scanned document pages (`https://huggingface.co/datasets/lmms-lab-encoder/DocVQA`)
 * **InfographicVQA**: question answering over infographics (`https://huggingface.co/datasets/lmms-lab-encoder/DocVQA` (config InfographicVQA))
+* **MATH-Vision (`mathvision`)**: 3,040 competition math problems with an image ([Setup Guide](evals/mathvision.md) | `https://huggingface.co/datasets/MathLLMs/MathVision` | `https://github.com/mathllm/MATH-V`)
 * **MMMU Pro**: multimodal multidisciplinary reasoning, Standard-10 and Vision settings (`https://huggingface.co/datasets/MMMU/MMMU_Pro`)
 * **OmniDocBench v1.6**: document page parsing to Markdown, with tables as HTML and formulas as LaTeX (`https://huggingface.co/datasets/opendatalab/OmniDocBench`)
 * **Perception Test (`perception_test`)**: Google DeepMind's multiple-choice questions about short videos (validation split), named-only ([Setup Guide](evals/perception_test.md) | `https://github.com/google-deepmind/perception_test`)

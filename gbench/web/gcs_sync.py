@@ -310,15 +310,24 @@ def _record_key(rec: Dict[str, Any]) -> Tuple[Any, ...]:
     return (btype, campaign, is_mm, str(rec.get("scenario") or ""))
 
 
+def _scaffold_id(item: Dict[str, Any]) -> Optional[str]:
+    nested = item.get("scaffold")
+    for source in (item, nested):
+        if isinstance(source, dict):
+            value = source.get("scaffold_id")
+            if isinstance(value, str) and value.strip():
+                return value
+    return None
+
+
 def _scaffold_fields(
     cond: Dict[str, Any],
 ) -> Tuple[Optional[str], Dict[str, Any]]:
     scaf = cond.get("scaffold")
     scaf_d = scaf if isinstance(scaf, dict) else {}
-    raw_id = cond.get("scaffold_id") or scaf_d.get("scaffold_id")
     pinned = scaf_d.get("pinned")
     pinned_d = pinned if isinstance(pinned, dict) else {}
-    return (str(raw_id) if raw_id else None), {
+    return _scaffold_id(cond), {
         k: pinned_d[k] if k in pinned_d else scaf_d[k]
         for k in _SCAFFOLD_DIFF_FIELDS
         if k in pinned_d or k in scaf_d
@@ -352,7 +361,7 @@ def _config_sig(item: Dict[str, Any], *, is_cond: bool) -> str:
             if isinstance(shape, dict)
             else shape
         )
-        scaf_id = str(item["scaffold_id"]) if item.get("scaffold_id") else None
+        scaf_id = _scaffold_id(item)
         thinking = item.get("thinking")
         if thinking is None and isinstance(shape, dict):
             thinking = shape.get("thinking")
@@ -553,6 +562,53 @@ def _failure_diff_entry(
     }
 
 
+def _condition_scaffold(
+    record: Dict[str, Any], conditions: List[Dict[str, Any]]
+) -> Optional[str]:
+    """Resolve a missing scaffold within a run before pairing models."""
+    kind = _record_key(record)[0]
+    pillar = "evals" if kind == "eval" else kind
+    if not pillar:
+        return None
+    model, fmt = _subject_identity(record)
+    model = record.get("model_name") or model
+    shape = record.get("run_shape")
+    if record.get("thinking") is None and isinstance(shape, dict):
+        record = {**record, "thinking": shape.get("thinking")}
+    workload = _condition_key(record)
+    candidates = set()
+    for cond in conditions:
+        key = _condition_key(cond)
+        if (key[0] or key[1]) not in (kind, pillar):
+            continue
+        if key[1] and key[1] not in (kind, pillar):
+            continue
+        # A pillar-wide condition can cover several workloads. Respect any
+        # narrower selectors (campaign, suite, thinking, lengths, etc.).
+        if any(
+            want not in ("", None) and want != got
+            for want, got in zip(key[2:], workload[2:])
+        ):
+            continue
+        subject, serving_format = _subject_identity(cond)
+        if subject and model and subject != model:
+            continue
+        if serving_format and fmt and serving_format != fmt:
+            continue
+        scaffold_id, fields = _scaffold_fields(cond)
+        snapshot = fields.get("dataset_snapshot")
+        if kind == "eval" and isinstance(snapshot, dict):
+            suites = snapshot.get("evals")
+            if (
+                isinstance(suites, list)
+                and record.get("eval_name") not in suites
+            ):
+                continue
+        if scaffold_id:
+            candidates.add(scaffold_id)
+    return next(iter(candidates)) if len(candidates) == 1 else None
+
+
 def _aligned_pairs(
     details: List[Dict[str, Any]],
     section: str,
@@ -564,12 +620,13 @@ def _aligned_pairs(
     *,
     is_cond: bool,
     failed_ids: Optional[set[int]] = None,
+    aligned_conditions: Optional[List[List[Dict[str, Any]]]] = None,
 ) -> Tuple[
     List[Tuple[Tuple[Any, ...], List[Dict[str, Any]]]],
     List[List[Optional[Dict[str, Any]]]],
 ]:
     per_run: List[Dict[Tuple[Any, ...], List[Dict[str, Any]]]] = []
-    for d in details:
+    for index, d in enumerate(details):
         groups: Dict[Tuple[Any, ...], List[Dict[str, Any]]] = {}
         sec = d.get(section) or {}
         items: List[Any] = list(sec.get(field) or [])
@@ -581,14 +638,20 @@ def _aligned_pairs(
         for item in items:
             if not isinstance(item, dict):
                 continue
+            scaf = _scaffold_id(item)
+            if (
+                scaf is None
+                and aligned_conditions is not None
+                and failed_ids is not None
+                and not _is_failed_record(item, failed_ids)
+            ):
+                scaf = _condition_scaffold(item, aligned_conditions[index])
+                if scaf:
+                    # Keep the stored summary intact for side-by-side display.
+                    item = {**item, "scaffold_id": scaf}
             groups.setdefault(key_fn(item), []).append(item)
-            scaf = (
-                _scaffold_fields(item)[0]
-                if is_cond
-                else item.get("scaffold_id")
-            )
             if scaf:
-                scaffolds.add(str(scaf))
+                scaffolds.add(scaf)
         per_run.append(groups)
 
     pairs: List[Tuple[Tuple[Any, ...], List[Dict[str, Any]]]] = []
@@ -1248,6 +1311,8 @@ class GcsSyncManager:
         }
         scaffolds: set[str] = set()
         divergences: set[str] = set()
+        if any(len(set(ids)) != len(ids) for ids in (run_ids, loaded_ids)):
+            divergences.add("duplicate_run_id")
         if len(details) < len(run_ids):
             divergences.add("missing_run")
         if len(details) >= 2 and any(
@@ -1268,9 +1333,14 @@ class GcsSyncManager:
             is_cond=True,
         )
         scaffold_diffs: List[Dict[str, Any]] = []
+        aligned_conditions: List[List[Dict[str, Any]]] = [[] for _ in details]
         for key, conds in cond_pairs:
             extracted = [_scaffold_fields(c) for c in conds]
             scaf_ids = [s for s, _ in extracted]
+            if None in scaf_ids:
+                divergences.add("missing_scaffold_id")
+            for per_run, cond in zip(aligned_conditions, conds):
+                per_run.append(cond)
             field_maps = [f for _, f in extracted]
             changed: Dict[str, Dict[str, Any]] = {}
             values_by_run: Dict[str, Dict[str, Any]] = {}
@@ -1317,6 +1387,7 @@ class GcsSyncManager:
             divergences,
             is_cond=False,
             failed_ids=failed_ids,
+            aligned_conditions=aligned_conditions,
         )
         failure_diffs: List[Dict[str, Any]] = []
         for _key, recs in rec_pairs:
@@ -1331,11 +1402,10 @@ class GcsSyncManager:
             ok_recs = [r for r, is_f in zip(recs, failed_flags) if not is_f]
             if len(ok_recs) < 2:
                 continue
-            rec_scafs = [
-                str(r["scaffold_id"]) if r.get("scaffold_id") else None
-                for r in ok_recs
-            ]
-            if any(rec_scafs) and len(set(rec_scafs)) > 1:
+            rec_scafs = [_scaffold_id(r) for r in ok_recs]
+            if None in rec_scafs:
+                divergences.add("missing_scaffold_id")
+            if len(set(rec_scafs)) > 1:
                 divergences.add("scaffold_id")
             shapes = [r.get("run_shape") for r in ok_recs]
             if not any(isinstance(s, dict) for s in shapes):

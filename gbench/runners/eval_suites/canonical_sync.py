@@ -427,6 +427,11 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
                    'changes')},
     'biomysterybench': {"code_fp": '8c9f51f75a010bdb',
         "reason": 'Dockerfile mirror match only: the rewrite of apt to the pinned snapshot.ubuntu.com also matches ports.ubuntu.com, the mirror of the arm64 base image; the amd64 image, packages, prompts and scores are unchanged'},
+    'calendar_clarification': {"code_fp": 'bb6246e67c234233',
+        "reason": ('extract _finish and add merge_shards (merge.merge_and_finish) '
+                   'so gbench --merge recomputes category and paired accuracies over '
+                   'the union of shard traces; single-run prompts, tools, sampling, '
+                   'and scoring are unchanged')},
     'cimemories': {"code_fp": '1b343b04f2c0ea62',
         "reason": ('transport retry only: the retry of the pinned release '
                    'files is base.download now; SHA-256 verification, '
@@ -505,8 +510,6 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'packaging path move only: _json_repair_vendor moved verbatim to gbench/third_party/_json_repair_vendor; no request or score changes'},
     'bfcl_v4_agentic': {"code_fp": '971ad5c13f75e7cc',
         "reason": 'packaging path move only: moved to gbench/third_party/eval_suites with LICENSE; no request or score changes'},
-    'api_bank': {"code_fp": 'd5b1dc2d659f6db6',
-        "reason": 'preflight dependency check only: verify rouge and rank_bm25 are importable in check_backend_prerequisites before generation; no prompt, API execution, or score changes'},
     'causalbench': {"code_fp": 'da86ff9f14bdfd65',
         "reason": ("the last step of the run is now a function, _finish, which "
                    "gbench --merge repeats over the shards' replies "
@@ -1409,7 +1412,7 @@ CODE_FP: Dict[str, str] = {
     "aime": "833ff412563ea0af",
     "air_bench_2024": "7ce4893e370f58b2",
     "amc_aime": "a21cebcbd3e4c41d",
-    "api_bank": "d5b1dc2d659f6db6",
+    "api_bank": "f18398e0b01492d2",
     "arc_agi": "fd10661b71fd5aed",
     "arc_agi_2": "7887ebce35bb09a2",
     "arc_challenge": "4b07460ae3413dbd",
@@ -1429,7 +1432,7 @@ CODE_FP: Dict[str, str] = {
     "boolq": "ce59c0733ec94c01",
     "browsecomp": "6670ddb28b657e0a",
     "bundled_detection": "c61091b0019e48dc",
-    "calendar_clarification": "e5e923cc8f1f7c5b",
+    "calendar_clarification": "bb6246e67c234233",
     "causalbench": "da86ff9f14bdfd65",
     "chartography": "25d46ec9eb5a9646",
     "chartqa": "5700085d18db27c2",
@@ -1491,6 +1494,7 @@ CODE_FP: Dict[str, str] = {
     "long_context_ppl": "7fdeb8fc5b01ab3f",
     "longbench_v2_code": "e36a445ffb7f3091",
     "matharena_common": "0365e4b0218dc069",
+    "mathvision": "ed4bb9c9e53e5f69",
     "mbpp_base": "5c44ce634889f7bf",
     "mcp_atlas": "5c93fd8d8d98c0c7",
     "mcp_bench": "c860a96dc641c2ea",
@@ -1583,7 +1587,7 @@ FP_ANCHORS: Dict[str, str] = {
     "aime": "2c2296564f018d0c",
     "air_bench_2024": "37a7293b29c94d7c",
     "amc_aime": "d035fc64e87abf9d",
-    "api_bank": "5017e44c4cb0f7bc",
+    "api_bank": "d546210c9e460eb5",
     "arc_agi": "d3f23433cbe5be40",
     "arc_agi_2": "f2b704e387e3e252",
     "arc_challenge": "a892b52be74c307c",
@@ -1665,6 +1669,7 @@ FP_ANCHORS: Dict[str, str] = {
     "long_context_ppl": "25c5a79e77a4b522",
     "longbench_v2_code": "51b4b98de194a821",
     "matharena_common": "50ebccd292f9bce7",
+    "mathvision": "52e5eca756493963",
     "mbpp_base": "ebc05918fa9875b1",
     "mcp_atlas": "ac68fb2c9f0d4518",
     "mcp_bench": "4ac832afd9c40aa0",
@@ -2100,6 +2105,10 @@ DEPENDS_ON: Dict[str, List[str]] = {
     "matharena_common": [
         "base", "container_guard", "limit_plan", "sampling", "sandbox", "swe_agentic",
         "swe_thread_cap", "swebench_common",
+    ],
+    "mathvision": [
+        "base", "container_guard", "dataset_utils", "limit_plan", "metrics", "sampling", "sandbox",
+        "swe_agentic", "swe_thread_cap", "swebench_common",
     ],
     "mbpp_base": [
         "base", "container_guard", "humaneval_base", "limit_plan", "loglikelihood_common",

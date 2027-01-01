@@ -637,12 +637,11 @@ class ProgressTracker:
                     total += (b if do_text else 0) + (b if mm else 0)
                 if do_throughput:
                     in_lens, out_lens = _campaign_lengths(camp, self.spec)
+                    workloads = len({(i, o) for i in in_lens for o in out_lens})
                     if do_text:
-                        total += len(
-                            {(i, o) for i in in_lens for o in out_lens}
-                        )
+                        total += workloads
                     if mm:
-                        total += len(set(out_lens))
+                        total += workloads
                 if do_stress:
                     total += (1 if do_text else 0) + (1 if mm else 0)
         return total

@@ -409,3 +409,14 @@ def test_compare_reads_the_results_index_once(results, monkeypatch):
 def test_a_comparison_needs_two_different_runs(results, run_ids):
     with pytest.raises(ValueError, match="two or more different"):
         results.compare_runs(run_ids)
+
+
+def test_filtered_comparison_checks_uncovered_suites(tmp_path):
+    uncovered = _eval("gpqa", 60.0)
+    del uncovered["scaffold_id"]
+    for rid in ("a", "b"):
+        _write_run(tmp_path, rid, [_eval("gsm8k", 72.0), uncovered])
+    result = Results(tmp_path).compare_runs(["a", "b"], name="gsm8k")
+    assert len(result["rows"]) == 1
+    assert result["comparable"] is False
+    assert "missing_scaffold_id" in result["divergences"]

@@ -398,8 +398,8 @@ def _registry() -> Dict[str, Callable[[Optional[str]], Any]]:
 
     reg: Dict[str, Callable[[Optional[str]], Any]] = {}
     for s in ("agents_last_exam", "bigcodebench", "biomysterybench", "chartography",
-              "complex_constraints", "cybergym", "deepswe", "multipl_e",
-              "officeqa_pro", "ojbench", "perception_test", "programbench", "spider2",
+              "complex_constraints", "cybergym", "deepswe", "mathvision",
+              "multipl_e", "officeqa_pro", "ojbench", "perception_test", "programbench", "spider2",
               "coco_caption", "complexfuncbench", "gaia", "gaia2", "mobilegym",
               "mobilegym_pp", "skillsbench", "swe_atlas_qna",
               "terminal_bench", "terminal_bench_4", "terminal_bench_science", "toolbench",

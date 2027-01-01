@@ -2409,6 +2409,7 @@ VISION_SOFT_TOKEN_SUITES = frozenset({
     "bundled_detection",
     "chartography",
     "infographicvqa",
+    "mathvision",
     "mm_safetybench",
     "mmmu_pro",
     "screenspot",

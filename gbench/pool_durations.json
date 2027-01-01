@@ -343,6 +343,12 @@
    "source": "smoke-lane3/10-10-193132",
    "status": "completed_with_errors"
   },
+  "mathvision": {
+   "duration_s": 60.0,
+   "estimate": "initial estimate for step-by-step solutions of problems with an image and a scorer in a container (--eval-limit 5)",
+   "source": "estimate",
+   "status": "success"
+  },
   "mcp_atlas": {
    "duration_s": 201.0,
    "estimate": "no clean --eval-limit 5 run; 121 s for 3 samples in an earlier run, scaled to 5",

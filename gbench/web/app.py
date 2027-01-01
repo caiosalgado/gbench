@@ -1229,6 +1229,10 @@ def create_app(
             clean_ids = [validate_run_id(r) for r in raw_ids]
         except PathSecurityError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
+        if len(set(clean_ids)) != len(clean_ids):
+            raise HTTPException(
+                status_code=400, detail="Run IDs must be distinct"
+            )
         return await asyncio.to_thread(eff_artifacts.compare_runs, clean_ids)
 
     @app.get("/api/runs/{run_id}")

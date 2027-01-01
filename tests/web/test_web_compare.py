@@ -19,6 +19,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import pytest
 from fastapi.testclient import TestClient
 
 from gbench.core.config import GpuInfo
@@ -218,7 +219,7 @@ def test_genuine_scaffold_mismatch_reports_changed_fields(tmp_path):
 def test_multiple_suites_with_different_run_shapes_do_not_diverge(tmp_path):
     res_dir = tmp_path / "results"
     mgr = GcsSyncManager(results_dir=res_dir)
-    conds = [_cond("evals", "sc_eval_1")]
+    conds = [_cond("evals", "sc_eval_1"), _cond("serving", "sc_serv_1")]
     recs_a = [
         _eval_rec(
             "mmlu",
@@ -1109,3 +1110,90 @@ def test_coarse_crash_matches_same_subject_in_either_order(tmp_path):
             second: "failed",
             third: "completed",
         }
+
+
+def test_duplicate_run_ids_cannot_certify_a_comparison(tmp_path):
+    _write_run(tmp_path, "r1", models=[_eval_rec("mmlu")])
+    mgr = GcsSyncManager(tmp_path)
+    result = mgr.compare_runs(["r1", "r1"])
+    assert result["comparable"] is False
+    assert "duplicate_run_id" in result["divergences"]
+    aliased = mgr.compare_runs(["r1", "r2"], entries=result["runs"])
+    assert "duplicate_run_id" in aliased["divergences"]
+
+
+@pytest.mark.parametrize("first_has_id", [True, False])
+def test_each_suite_needs_scaffold_evidence(tmp_path, first_has_id):
+    for rid in ("r1", "r2"):
+        other = _eval_rec("gpqa")
+        if rid == "r2" or not first_has_id:
+            del other["scaffold_id"]
+        _write_run(tmp_path, rid, models=[_eval_rec("mmlu"), other])
+    result = GcsSyncManager(tmp_path).compare_runs(["r1", "r2"])
+    assert result["comparable"] is False
+    assert "missing_scaffold_id" in result["divergences"]
+    assert len(result["runs"]) == 2
+
+
+@pytest.mark.parametrize(
+    "conditions",
+    [
+        [_cond("serving", "s")],
+        [_cond("evals", "s", model="other/model")],
+        [_cond("evals", "s", fmt="gguf")],
+        [{**_cond("evals", "s"), "eval_name": "mmlu"}],
+        [
+            _cond(
+                "evals", "s", pinned={"dataset_snapshot": {"evals": ["mmlu"]}}
+            )
+        ],
+        [_cond("evals", "s"), _cond("evals", "other")],
+    ],
+)
+def test_unrelated_or_ambiguous_conditions_cannot_cover_a_row(
+    tmp_path, conditions
+):
+    record = _eval_rec("gpqa")
+    del record["scaffold_id"]
+    for rid in ("r1", "r2"):
+        _write_run(tmp_path, rid, conditions=conditions, models=[record])
+    result = GcsSyncManager(tmp_path).compare_runs(["r1", "r2"])
+    assert result["comparable"] is False
+    assert "missing_scaffold_id" in result["divergences"]
+
+
+def test_aligned_conditions_fill_only_missing_record_ids(tmp_path):
+    for rid in ("r1", "r2"):
+        record = _eval_rec("gpqa")
+        if rid == "r2":
+            del record["scaffold_id"]
+        _write_run(
+            tmp_path,
+            rid,
+            models=[record],
+            conditions=[_cond("evals", "sc_eval_1")],
+        )
+    result = GcsSyncManager(tmp_path).compare_runs(["r1", "r2"])
+    assert result["comparable"] is True
+    assert "scaffold_id" not in result["runs"][1]["summary"]["models"][0]
+
+
+def test_each_aligned_condition_needs_its_own_scaffold(tmp_path):
+    for rid in ("r1", "r2"):
+        _write_run(
+            tmp_path,
+            rid,
+            models=[],
+            conditions=[_cond("serving", "s"), {"pillar": "golden"}],
+        )
+    result = GcsSyncManager(tmp_path).compare_runs(["r1", "r2"])
+    assert result["comparable"] is False
+    assert "missing_scaffold_id" in result["divergences"]
+
+
+def test_blank_scaffolds_are_missing_even_with_matching_records(tmp_path):
+    for rid in ("r1", "r2"):
+        _write_run(tmp_path, rid, models=[_eval_rec("gpqa", scaffold_id=" ")])
+    result = GcsSyncManager(tmp_path).compare_runs(["r1", "r2"])
+    assert result["comparable"] is False
+    assert result["divergences"] == ["missing_scaffold_id"]

@@ -73,7 +73,7 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from .base import apply_shard, run_eval_suite
+from .base import apply_shard, finalize_shard_fields, run_eval_suite
 from .limit_plan import base_attempts, eval_limit_plan
 from .sampling import presharded_for_base, stratified_sample
 
@@ -1065,6 +1065,15 @@ def run_calendar_clarification(
         max_tool_rounds=MAX_TOOL_ROUNDS,
     )
     result["eval_limit_plan"] = eval_plan
+    return _finish(result)
+
+
+def _finish(result: Dict[str, Any]) -> Dict[str, Any]:
+    """Build headline metrics and metric text from base's result or merged shards.
+
+    Shared by single runs and `merge_shards` (via `merge.merge_and_finish`) so
+    `paired_accuracy` is computed over complete pairs in the union of shards.
+    """
     cats = result.get("category_accuracy") or {}
     traces = result.get("sample_traces") or []
     result["headline_metrics"] = {
@@ -1075,4 +1084,11 @@ def run_calendar_clarification(
     })
     result["metric"] = ("accuracy (%) over all sixteen categories; paired_accuracy counts pairs "
                         "whose unique, ambiguous_ask and ambiguous_resolved samples all pass")
-    return result
+    return finalize_shard_fields(result)
+
+
+def merge_shards(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """gbench --merge: recompute category and paired accuracies over the union of shard traces."""
+    from ...merge import merge_and_finish
+
+    return merge_and_finish(EVAL_NAME, results, _finish)

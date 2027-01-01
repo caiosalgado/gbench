@@ -64,6 +64,7 @@ at its start and records it in its result as `eval_limit_plan`.
     (chartqa, textvqa, docvqa, infographicvqa, coco_caption) keep the task's other
     generation_kwargs with `--thinking` (lmms-eval's chat client runs a thinking model with
     enable_thinking_kwarg, which keeps them).
+  - mathvision: max_tokens 4096 without `--thinking` (models/Gemini.py), the run's budget with it.
   - charxiv: top_p 1.0 and seed 42 (gpt.py; o1.py is keyed on OpenAI o1 model names, not a
     reasoning-model setting for a served model).
   - medxpertqa: seed 0 and the system turn (api_agent.py's chat branch, the one a served model
@@ -166,7 +167,8 @@ at its start and records it in its result as `eval_limit_plan`.
   empty text that vLLM returns for it), nestful 1000,
   t_eval 512, ruler its per-task caps, chartqa 16, docvqa 32, infographicvqa 32, textvqa 1024 and
   coco_caption 64 (lmms-eval declares no reasoning-model cap, so with `--thinking` these are not
-  applied), charxiv 1000, mmmu_pro 4096, wildbench 4096, omnidocbench 32000, medxpertqa 2048
+  applied), charxiv 1000, mathvision 4096, mmmu_pro 4096, wildbench 4096, omnidocbench 32000,
+  medxpertqa 2048
   (MedXpertQA api_agent.py, the chat branch a served model takes; with `--thinking` the 2048 is
   not applied and `--max-output-tokens` is sent: the 8192 is keyed on o1/o3/qwq/qvq/reasoner model
   names), gaia 4096 (run_gaia.py model_params), gaia2 16000 per agent turn (the ARE paper, applied
@@ -232,9 +234,9 @@ at its start and records it in its result as `eval_limit_plan`.
   named in the reason, and makes the status `completed_with_errors`. gaia names final replies cut by
   a budget other than its 4096 (with `--thinking` the run's budget: run_gaia.py's reasoning_effort
   "high" and 8192 are keyed on its o1 model_id, so none is sent). In either mode, chartqa,
-  docvqa, infographicvqa, textvqa, coco_caption, charxiv, mmmu_pro, medxpertqa (both turns),
-  wildbench, omnidocbench, simpleqa, browsecomp, healthbench, humanitys_last_exam, frames,
-  imo_answer_bench, aa_lcr, beam_128k, loft_scifact,
+  docvqa, infographicvqa, textvqa, coco_caption, charxiv, mathvision, mmmu_pro,
+  medxpertqa (both turns), wildbench, omnidocbench, simpleqa, browsecomp, healthbench,
+  humanitys_last_exam, frames, imo_answer_bench, aa_lcr, beam_128k, loft_scifact,
   screenspot, screenspot_pointing, ruler, i18n_translate, bundled_detection, facts_grounding,
   perception_test and putnam_formal count
   every reply cut off by the run's token budget rather than at an official cap

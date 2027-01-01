@@ -243,6 +243,7 @@ BUILTIN_PILLARS = [
             "coco_caption",
             "docvqa",
             "infographicvqa",
+            "mathvision",
             "mmmu_pro",
             "omnidocbench",
             "perception_test",

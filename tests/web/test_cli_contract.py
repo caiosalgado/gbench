@@ -750,6 +750,13 @@ def test_catalog_separates_requires_image_from_sandboxed_and_matches_toolchains(
         else:
             doc_suites.add(tok)
     assert DOCKER_IMAGE_SUITES == doc_suites
+    # A suite that both leave out still has a row with the image to build.
+    built = set()
+    for line in toolchains.splitlines():
+        cells = re.split(r"(?<!\\)\|", line)
+        if line.startswith("| ") and "`docker build " in cells[1]:
+            built |= set(re.findall(r"`([a-z0-9_]+)`", cells[2])) & set(SUITES)
+    assert built and built <= DOCKER_IMAGE_SUITES
 
     # Plugin opt-in via requires_image attribute on runner function.
     def _plugin_runner():

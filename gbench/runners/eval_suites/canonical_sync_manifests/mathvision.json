@@ -1,0 +1,8 @@
+{
+  "synced": "2026-12-25",
+  "upstream": "mathllm/MATH-V evaluation/{evaluate,utils}.py, models/Qwen-VL.py and models/Gemini.py (MIT) + MATH-Vision (arXiv 2402.14804)",
+  "revision": "96ba562222af7a3206b6c3cdd0cd63df1e963971",
+  "dataset": "MathLLMs/MathVision (test, 3,040 rows) @ 11fe880400c565c9ce3674c458227973f85452d8, the same rows in the same order as the repository's data/test.jsonl (MIT)",
+  "checksum": "git-blob:7aaab1d0a471e982bf866f95e4e8b3b44339d20e (evaluate.py) git-blob:c5bf7fa48dc7417920c39a93df16efc5086288e6 (utils.py), vendored in _mathvision_vendor",
+  "method": "the merged image (original JPEG bytes), then geninput() of models/Qwen-VL.py: the instruction to solve the problem step by step and to box the answer, the question and its options; greedy with max_tokens 4096 (models/Gemini.py), a --thinking run at temperature 1.0 with the run's budget is not comparable; evaluate() of evaluation/evaluate.py with latex2sympy2 1.9.1 in the local image gbench-mathvision:96ba5622, checked on known replies before generation, a reply without a verdict after 30 seconds is wrong; accuracy over all problems, by subject and by level; no judge"
+}

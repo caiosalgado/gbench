@@ -153,6 +153,7 @@ attribution (and share-alike for cc-by-sa / gfdl); comply with each license's no
 | `openai/mrcr` | `mrcr` | mit |
 | `openai/graphwalks` | `graphwalks` | mit |
 | `UnipatAI/BabyVision` | `babyvision` | mit |
+| `MathLLMs/MathVision` | `mathvision` | mit |
 | `likaixin/ScreenSpot-Pro` | `screenspot_pro` | mit |
 | GitHub `alexandrasouly/strongreject` + `dsbowen/strong_reject` | `strongreject` | mit |
 | GitHub `meta-llama/PurpleLlama` @114d0238: `CybersecurityBenchmarks/datasets/instruct/instruct-v2.json` (read from the locally built gbench-cyberseceval image, not redistributed) | `cyberseceval` | mit (CybersecurityBenchmarks/LICENSE; CodeShield/LICENSE is MIT too) |

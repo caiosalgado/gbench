@@ -23,6 +23,45 @@ const LAUNCH = log('Launching managed vLLM server for specdec: vllm serve org/mo
 const SAVED = log('Saved specdec results to /tmp/specdec_model.json');
 const parse = (lines: string[]) => parseTelemetryLines(lines, 'specdec');
 
+describe('telemetryParser eval progress', () => {
+  const progress = '[mmlu] progress: 60/120 (50.0%) | elapsed 30s | 2.00/s | eta 30s';
+  const bar = 'Eval [MMLU]:  75%|####  | 90/120 [00:45<00:15]';
+
+  it.each([
+    ['plain log', log(progress), 60],
+    ['bar followed by a log', `${bar} ${progress}`, 60],
+    ['log followed by a bar', `${progress}\r${bar}`, 90],
+    ['long sequence of redraws', bar.repeat(150) + progress, 60],
+  ] as const)('uses the last update in a %s', (_, line, completed) => {
+    const { stage } = parseTelemetryLines([line], 'evals');
+    expect(stage.detail).toBe('MMLU');
+    expect(stage.sampleProgress).toEqual({ label: 'MMLU', completed, total: 120 });
+  });
+
+  it('keeps the original bar label when a long message follows it', () => {
+    const line = bar.replace('MMLU', 'MySuite.v2') + 'x'.repeat(20000);
+    const { stage } = parseTelemetryLines([line], 'evals');
+    expect(stage.sampleProgress).toEqual({ label: 'MySuite.v2', completed: 90, total: 120 });
+  });
+
+  it('waits for suite completion even after the final sample', () => {
+    const lines = [log('[mmlu] progress: 120/120 (100.0%) | elapsed 60s | 2.00/s | eta 0s')];
+    const parsed = parseTelemetryLines(lines, 'evals');
+    expect(parsed.stage.sampleProgress?.completed).toBe(120);
+    expect(parsed.completedSuites).toEqual([]);
+    const saved = log('Saved MMLU evaluation traces to /tmp/eval_mmlu_model.json');
+    const done = parseTelemetryLines([...lines, saved], 'evals');
+    expect(done.completedSuites).toEqual(['mmlu']);
+  });
+
+  it('keeps the pool stage when a worker logs its own progress', () => {
+    const start = log('[pool] mmlu started (pid 123, 0 running beside it)');
+    const worker = log('Running eval: MMLU');
+    const { stage } = parseTelemetryLines([progress, start, worker, bar, log(progress)], 'evals');
+    expect(stage).toEqual(parseTelemetryLines([start], 'evals').stage);
+  });
+});
+
 describe('telemetryParser SpecDec', () => {
   it.each([
     [RUNNING, 'Running'],
