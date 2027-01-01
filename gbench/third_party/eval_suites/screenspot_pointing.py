@@ -32,9 +32,10 @@ element's centre as `Point: (x, y)` in [0, 1000] (a step-by-step variant under `
 result is always `leaderboard_comparable: false`; `screenspot` asks with a mouse-click tool.
 
 Scoring: ScreenSpot's click accuracy, as the reference script scores it: the predicted point must
-fall inside the target box (edges included). The headline is the accuracy over all 1,272 targets,
-the "Avg" column of the ScreenSpot-v2 table in the OS-Atlas paper (a micro average); the six
-Mobile / Desktop / Web x Text / Icon columns are reported too.
+fall inside the target box (edges included). The point is read from the reply's `Point: (x, y)`,
+else from its last pair of numbers (_predicted_point). The headline is the accuracy over all
+1,272 targets, the "Avg" column of the ScreenSpot-v2 table in the OS-Atlas paper (a micro average);
+the six Mobile / Desktop / Web x Text / Icon columns are reported too.
 
 Sampling: the reference script decodes with the model's own generation config
 (`model.generation_config = GenerationConfig.from_pretrained(...)`, no temperature or token limit
@@ -230,6 +231,38 @@ def _load_screenspot_pointing_samples(
     return samples
 
 
+#: One coordinate. A minus counts unless it joins two words or numbers ("10-20").
+_COORD = r"((?:(?<![\w.])[-\u2212])?(?<![0-9])[0-9]+(?:\.[0-9]+)?)"
+#: "x, y", or the "x0, y0, x1, y1" of a box.
+_COORDS = rf"{_COORD}\s*,\s*{_COORD}(?:\s*,\s*{_COORD}\s*,\s*{_COORD})?"
+_COORDS_RE = re.compile(_COORDS)
+#: What the prompt asks for, "Point: (x, y)", where it opens a line or a sentence, with or
+#: without markdown.
+_STATED_POINT_RE = re.compile(
+    rf"(?:^[ \t>#*_`-]*|[.:!?][ \t]+[*_`]*)(?:final\s+)?point[\s*_`]*:[\s*_`$(\[]*{_COORDS}",
+    re.IGNORECASE | re.MULTILINE)
+
+
+def _predicted_point(response_text: str) -> Optional[Tuple[float, float]]:
+    """The point a reply states, as written, or None.
+
+    The last "Point: (x, y)", the format the prompt asks for, else the last pair of numbers
+    in the reply, else a JSON {"x": x, "y": y}. A box "x0, y0, x1, y1" stands for its centre and a
+    minus sign counts, as in the reference script (SeeClick process_utils.pred_2_point).
+    """
+    found = _STATED_POINT_RE.findall(response_text) or _COORDS_RE.findall(response_text)
+    if found:
+        x0, y0, x1, y1 = (c.replace("\u2212", "-") for c in found[-1])
+        if x1:
+            return (float(x0) + float(x1)) / 2.0, (float(y0) + float(y1)) / 2.0
+        return float(x0), float(y0)
+    x_match = re.search(r'"x"\s*:\s*([0-9]+(?:\.[0-9]+)?)', response_text)
+    y_match = re.search(r'"y"\s*:\s*([0-9]+(?:\.[0-9]+)?)', response_text)
+    if x_match and y_match:
+        return float(x_match.group(1)), float(y_match.group(1))
+    return None
+
+
 def _eval_screenspot_pointing(response_text: str, gold_point: Any) -> bool:
     """ScreenSpot-v2 click-accuracy rule: the predicted point falls INSIDE the target bbox.
 
@@ -244,19 +277,10 @@ def _eval_screenspot_pointing(response_text: str, gold_point: Any) -> bool:
     if not bbox or len(bbox) < 4:
         return False
 
-    # Pattern matching for (x, y), [x, y], or {"x": x, "y": y}
-    pred_x, pred_y = None, None
-    pt_matches = re.findall(r"\(?\s*([0-9]+(?:\.[0-9]+)?)\s*,\s*([0-9]+(?:\.[0-9]+)?)\s*\)?", response_text)
-    if pt_matches:
-        pred_x, pred_y = float(pt_matches[-1][0]), float(pt_matches[-1][1])
-    else:
-        x_match = re.search(r'"x"\s*:\s*([0-9]+(?:\.[0-9]+)?)', response_text)
-        y_match = re.search(r'"y"\s*:\s*([0-9]+(?:\.[0-9]+)?)', response_text)
-        if x_match and y_match:
-            pred_x = float(x_match.group(1))
-            pred_y = float(y_match.group(1))
-    if pred_x is None or pred_y is None:
+    point = _predicted_point(response_text)
+    if point is None:
         return False
+    pred_x, pred_y = point
 
     # Put the gold bbox in the same [0, 1000] space the gold centre used.
     x0, y0, x1, y1 = (float(c) for c in bbox[:4])

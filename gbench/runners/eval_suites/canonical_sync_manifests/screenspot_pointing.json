@@ -1,8 +1,8 @@
 {
-  "synced": "2026-10-09.2",
+  "synced": "2026-12-31",
   "upstream": "ScreenSpot-v2 release (OS-Copilot/ScreenSpot-v2) + github.com/njucckevin/SeeClick pretrain/screenspot_test.py@0ef37ac4d7aaf37ba7b990e3e3c3ca77e1fb8f93 (box conversion, click accuracy, generation config)",
   "revision": "5efbb1f1b5463a575f2eb7bc30fe29e49c15f93c",
   "dataset": "OS-Copilot/ScreenSpot-v2@5efbb1f1b5463a575f2eb7bc30fe29e49c15f93c (screenspot_mobile/desktop/web_v2.json, 501 + 334 + 437 = 1,272 targets; screenspotv2_image.zip)",
   "checksum": "sha256:fdd1595b64179e31407eed5929fa12e80adc6ba2ee372a3802d36da379ea1825 (mobile), 96f494e0b28eead9187c67794b02bde63350b9cb753acc5fc0384fa77c7182a4 (desktop), 3e89e245d69f56a8e8f430917dc02f95b6fc36f8c8f2836c2cafe4dad10e823d (web), 750555b8b06e3898634c610cd904600feb7ec7ca530e625a00c1416a73d829ee (image zip)",
-  "method": "gbench Point: (x, y) prompt (ScreenSpot defines no model-agnostic prompt; the reference script uses SeeClick's own); screenshots sent as data URLs with the MIME type of their bytes (109 of the 730 are JPEG, 78 of them named .png); box [x,y,w,h]/image size; point-in-box click accuracy; headline = accuracy over all targets (OS-Atlas table Avg) + the six Mobile/Desktop/Web x Text/Icon cells; no temperature and no max_tokens sent (the reference script uses the model's own GenerationConfig); leaderboard_comparable=False (prompt)"
+  "method": "gbench Point: (x, y) prompt (ScreenSpot defines no model-agnostic prompt; the reference script uses SeeClick's own); screenshots sent as data URLs with the MIME type of their bytes (109 of the 730 are JPEG, 78 of them named .png); box [x,y,w,h]/image size; point-in-box click accuracy; point = the last 'Point: (x, y)', else the last number pair, a box at its centre and signed as in SeeClick pred_2_point; headline = accuracy over all targets (OS-Atlas table Avg) + the six Mobile/Desktop/Web x Text/Icon cells; no temperature and no max_tokens sent (the reference script uses the model's own GenerationConfig); leaderboard_comparable=False (prompt)"
 }

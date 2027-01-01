@@ -859,6 +859,21 @@ def test_docker_address_pools_default_to_31_networks():
     assert cal.parse_address_pools(None) is None
 
 
+@pytest.mark.parametrize("used, in_use", [
+    (["172.28.0.0/16"], 256),                                   # larger than a pool network
+    (["172.28.5.0/24", "172.29.0.0/24"], 2),                    # exactly one pool network each
+    (["172.28.5.0/28", "172.28.5.16/28"], 1),                   # two share one pool network
+    (["172.28.0.0/16", "172.28.5.0/24", "172.28.5.0/28"], 256), # nested: counted once
+    (["172.16.0.0/12"], 1024),                                  # covers the whole pool
+    (["10.0.0.0/16", "fd00::/64", "not-a-subnet"], 0),
+])
+def test_a_docker_subnet_holds_every_pool_network_it_overlaps(used, in_use):
+    """The free count bounds --sandboxes, so a wide `docker network create --subnet` must not
+    count as a single network of a finely carved pool."""
+    assert cal.network_capacity([("172.28.0.0/14", 24)], used) == {
+        "capacity": 1024, "in_use": in_use, "free": 1024 - in_use}
+
+
 def _hw(**kw):
     hw = {"gpus": 8, "gpus_idle": 8, "gpu_total_vram_gb": 80.0, "gpu_free_vram_gb": 79.0,
           "gpu_idle_free_vram_gb": 79.0, "gpu_idle_total_vram_gb": 80.0, "cpu_cores": 96,

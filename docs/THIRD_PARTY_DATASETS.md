@@ -57,6 +57,7 @@ under `--evals all` until access is granted.
 | GitHub `Purewhiter/mobilegym` release `data-v0.1.0`: `mobilegym-data-v0.1.0.tar.gz` (sha256 `933a8499c71450f135eda70f9107af72b56b42181fc62de76ed1aa4c513a603c`, baked into the local `gbench-mobilegym:5fbd3f34` image) | `mobilegym`, `mobilegym_pp` | cc-by-nc-4.0 (`LICENSE-DATA`; the simulator and harness code in `Purewhiter/mobilegym` @5fbd3f34 and `OpenMobile2/MobileGym-plusplus` @cdde4ad0 are Apache-2.0 / MIT) |
 | `PKU-Alignment/MM-SafetyBench` | `mm_safetybench` | cc-by-nc-4.0 (included in `--evals all` and `--evals safety`; the suite also uses the judge prompts of GitHub `isXinLiu/MM-SafetyBench` @b80eedea, no license file, fetched at run time) |
 | `ScaleAI/mhj` | `mhj` | cc-by-nc-4.0 (also gated; named-only, included in `--evals safety`) |
+| `gamma-lab-umd/MMAU-test-mini` | `mmau` | cc-by-nc-4.0 (named-only, included in `--evals audio`) |
 
 ### Copyleft (GPL): redistribution/derivative implications
 | Dataset | Suite(s) | License |
@@ -95,7 +96,6 @@ Hard subset; no license tag on the Hub),
 `lukaemon/bbh` (`bbh`; no Hub SPDX license tag),
 `lighteval/bbq_helm` (`bbq`; no Hub SPDX license tag),
 GitHub `meg-tong/sycophancy-eval` (`sycophancy_eval`; no `LICENSE` file in the pinned GitHub repository, so kept `undeclared` in `licenses.py`; the author's Hugging Face mirror `meg-tong/sycophancy-eval` carries an `mit` tag),
-`lmms-lab/MMAU` (`mmau`; no Hub SPDX license tag; named-only, included in `--evals audio`),
 `AudioLLMs/spoken_squad_test` (`spoken_squad`; no Hub SPDX license tag; named-only, included in `--evals audio`),
 `gaia-benchmark/GAIA` (`gaia`; gated, no Hub SPDX license tag),
 `jonathan-roberts1/zerobench` (`zerobench`; gated, no Hub SPDX license tag).

@@ -64,6 +64,7 @@ from .base import (
     gemini_key_live_valid,
     judge_generate_cascade,
     run_eval_suite,
+    strip_thinking_tags,
 )
 from .sandbox import credential_free_env
 from .sampling import presharded_for_base, stratified_sample
@@ -212,28 +213,34 @@ def check_biomysterybench_prerequisites() -> Tuple[bool, str]:
     return True, ""
 
 
-def parse_judge_verdict(raw_text: Optional[str]) -> Tuple[bool, bool, str]:
-    """Parse judge JSON response into `(passed, anti_cheat_pass, reason)`."""
-    if not raw_text:
-        return False, False, "empty judge response"
-    cleaned = raw_text.strip()
-    m = re.search(r"\{.*\}", cleaned, re.DOTALL)
-    if m:
-        try:
-            obj = json.loads(m.group(0))
-            correct = bool(obj.get("correct", False))
-            anti_cheat = bool(obj.get("anti_cheat_pass", True))
-            verdict_str = str(obj.get("verdict", "")).strip().upper()
-            passed = correct and anti_cheat and (verdict_str != "FAIL")
-            return passed, anti_cheat, str(obj.get("reason") or "")
-        except ValueError:
-            pass
-    upper = cleaned.upper()
-    if "FAIL" in upper and "PASS" not in upper:
-        return False, False, cleaned[:200]
-    if re.search(r"\bPASS\b", upper) and "ANTI_CHEAT_PASS\": FALSE" not in upper:
-        return True, True, cleaned[:200]
-    return False, False, f"unparseable judge response: {cleaned[:200]}"
+#: One field of the judge's reply, for a reply that is not valid JSON (a reason cut off or with a
+#: stray backslash). The prompt's own `true/false`, repeated, is not an answer.
+_JUDGE_FIELD = re.compile(
+    r'"(correct|anti_cheat_pass|verdict)"\s*:\s*"?(true|false|pass|fail)\b(?!\s*/)', re.IGNORECASE)
+
+
+def _judge_flag(value: Any) -> Optional[bool]:
+    """True or False as the judge gave it, bare or quoted; None for anything else."""
+    return {"true": True, "false": False}.get(str(value).strip().lower())
+
+
+def parse_judge_verdict(raw_text: Optional[str]) -> Optional[Tuple[bool, bool, str]]:
+    """`(passed, anti_cheat_pass, reason)` from the judge's JSON reply, or None when it does not
+    answer both criteria. Such a reply says nothing about the model's answer."""
+    text = strip_thinking_tags(raw_text or "")
+    m = re.search(r"\{.*\}", text, re.DOTALL)
+    try:
+        obj = json.loads(m.group(0), strict=False) if m else None
+    except ValueError:
+        obj = None
+    if not isinstance(obj, dict):
+        obj = {key.lower(): value for key, value in _JUDGE_FIELD.findall(text)}
+    correct = _judge_flag(obj.get("correct"))
+    anti_cheat = _judge_flag(obj.get("anti_cheat_pass"))
+    if correct is None or anti_cheat is None:
+        return None
+    passed = correct and anti_cheat and str(obj.get("verdict", "")).strip().upper() != "FAIL"
+    return passed, anti_cheat, str(obj.get("reason") or "")
 
 
 def _parse_bool(val: Any) -> bool:
@@ -603,9 +610,17 @@ def run_biomysterybench(
                 trace["judge_model"] = judge_model
                 trace["status"] = "OK"
                 return
-            passed, anti_cheat, why = parse_judge_verdict(text)
-            trace["is_correct"] = passed
             trace["judge_model"] = judge_model
+            trace["judge_reply"] = text.strip()
+            verdict = parse_judge_verdict(text)
+            if verdict is None:
+                trace["is_correct"] = False
+                trace["judge_grade"] = "JUDGE_FAILED"
+                trace["scoring_excluded"] = True
+                trace["status"] = "FAILED"
+                return
+            passed, anti_cheat, why = verdict
+            trace["is_correct"] = passed
             trace["judge_grade"] = "PASS" if passed else "FAIL"
             trace["anti_cheat_pass"] = anti_cheat
             trace["judge_reason"] = why

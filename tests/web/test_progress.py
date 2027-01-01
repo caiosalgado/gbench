@@ -18,7 +18,6 @@
 import json
 import sys
 
-import pytest
 from fastapi.testclient import TestClient
 
 from gbench.core.config import GpuInfo
@@ -263,6 +262,20 @@ def test_evals_serial_pool_and_preflight(tmp_path):
     assert serial.snapshot().phase == "MMLU"
     serial.feed_line("Eval [MMLU]:  42%|████      | 50/120 [00:10<00:14]")
     assert serial.snapshot().phase == "MMLU · 50/120"
+    serial.feed_line(
+        "INFO [mmlu] progress: 60/120 (50.0%) | elapsed 30s | 2.00/s | eta 30s"
+    )
+    assert serial.snapshot().phase == "MMLU \u00b7 60/120"
+    serial.feed_line(
+        "[mmlu] progress: 60/120 (50.0%) | elapsed 30s | 2.00/s | eta 30s\r"
+        "Eval [MMLU]:  75%|####  | 90/120 [00:45<00:15]"
+    )
+    assert serial.snapshot().phase == "MMLU \u00b7 90/120"
+    serial.feed_line(
+        "[mmlu] progress: 120/120 (100.0%) | elapsed 60s | 2.00/s | eta 0s"
+    )
+    assert serial.snapshot().phase == "MMLU \u00b7 120/120"
+    assert serial.snapshot().completed == 0
     (run_dir / "eval_mmlu_m_remote-endpoint.json").write_text("{}")
     assert serial.snapshot().completed == 1
 
@@ -278,6 +291,9 @@ def test_evals_serial_pool_and_preflight(tmp_path):
     pool = ProgressTracker(pool_spec)
     assert pool.snapshot().total == 2
     pool.feed_line("[pool] mmlu started (pid 123, 0 running beside it)")
+    pool.feed_line(
+        "[mmlu] progress: 60/120 (50.0%) | elapsed 30s | 2.00/s | eta 30s"
+    )
     assert pool.snapshot().phase == "pool · mmlu"
     assert pool.snapshot().completed == 0
     pool.feed_line("[pool] mmlu finished: exit 0 after 12 s")
@@ -552,7 +568,6 @@ def test_specdec_counts_models_and_recovers_from_artifacts(tmp_path):
     assert ProgressTracker(remote).snapshot().total == 1
 
 
-@pytest.mark.xfail(strict=True, reason="repeated save lines count twice")
 def test_specdec_repeated_save_line_counts_once(tmp_path):
     tracker = _specdec_tracker(tmp_path)
     for _ in range(2):
@@ -560,7 +575,6 @@ def test_specdec_repeated_save_line_counts_once(tmp_path):
     assert tracker.snapshot().completed == 1
 
 
-@pytest.mark.xfail(strict=True, reason="unreadable specdec_*.json counts")
 def test_specdec_unreadable_artifact_is_not_counted(tmp_path):
     _write_artifact(tmp_path, "{bad")
     assert _specdec_tracker(tmp_path).snapshot().completed == 0

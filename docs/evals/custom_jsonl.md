@@ -15,7 +15,7 @@ gbench --evals-only \
 ```
 
 ## File format
-One JSON object per line. Either a chat-style `messages` list or a bare `prompt`:
+One JSON object per line, in UTF-8 (a byte order mark is ignored). Either a chat-style `messages` list or a bare `prompt`:
 
 ```jsonl
 {"prompt": "What is the capital of France?", "answer": "Paris", "category": "geography"}

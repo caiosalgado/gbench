@@ -38,6 +38,13 @@ RUN git clone https://github.com/DMOJ/judge-server.git /opt/judge-server \
     && git -C /opt/judge-server checkout f098cd3a49a60186d1fadde5132329ec5f4f2213 \
     && PIP_CONSTRAINT=/opt/gbench/ojbench.constraints.txt pip install --no-cache-dir /opt/judge-server
 
+# Fix dmoj.cptbox.tracer kernel-release parsing on COS kernels with trailing '+' (e.g. '6.6.110+').
+COPY ojbench_patch_dmoj_tracer.py /ojbench_patch_dmoj_tracer.py
+RUN python /ojbench_patch_dmoj_tracer.py \
+    && python -c "import importlib, os, types; from unittest import mock; \
+import dmoj.cptbox.tracer as t; \
+assert [mock.patch.object(os, 'uname', return_value=types.SimpleNamespace(release=r)).__enter__() and (importlib.reload(t).BAD_SECCOMP) for r in ('6.6.110+', '4.4.0+', '7.3.3-1rodete1-amd64')] == [False, True, False]"
+
 # OJBench itself + its non-dmoj deps, installed with --no-deps so it cannot pull dmoj==4.1.0 back
 # over the mandated commit (its requirements.txt otherwise pins it).
 # Pinned to upstream main as of 2026-02-28 (ojbench_patch_judger.py's anchor is at judger.py:300).

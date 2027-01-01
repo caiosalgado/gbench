@@ -1062,26 +1062,22 @@ class ServingBenchmarkRunner:
             if media:
                 shutil.rmtree(media, ignore_errors=True)   # never leave images on disk
 
-        if not all_ttfts:
+        if not all_ttfts and phase == "serving_warmup":
             raise RuntimeError(
                 f"All {num_prompts} MM serving requests produced no tokens "
                 f"(empty={empty}, error={failed})"
             )
-
-        # Compute percentile metrics matching text serving output format
-        import numpy as np
-        ttft_arr = np.array(all_ttfts)
-        e2el_arr = np.array(all_e2els)
-        request_throughput = completed / overall_elapsed
-        output_throughput = total_output_tokens / overall_elapsed
 
         reason_counts = {}
         for _rsn in error_reasons:
             reason_counts[_rsn] = reason_counts.get(_rsn, 0) + 1
 
         result = {
-            "request_throughput": request_throughput,
-            "output_throughput": output_throughput,
+            "raw_ttfts_ms": all_ttfts,
+            "raw_itl_blocks_ms": all_itl_blocks,
+            "raw_e2els_ms": all_e2els,
+            "output_lens": all_out_lens,
+            "output_lens_usage": all_usage_lens,
             "total_output_tokens": int(total_output_tokens),
             "completed": completed,
             "empty": empty,
@@ -1089,6 +1085,18 @@ class ServingBenchmarkRunner:
             "error_reasons": reason_counts,
             "total": num_prompts,
             "duration": overall_elapsed,
+        }
+        # A measured iteration with no tokens still contributes request outcomes.
+        # It has no latency distribution or usable rate for repeatability.
+        if not all_ttfts:
+            return result
+
+        import numpy as np
+        ttft_arr = np.array(all_ttfts)
+        e2el_arr = np.array(all_e2els)
+        result.update({
+            "request_throughput": completed / overall_elapsed,
+            "output_throughput": total_output_tokens / overall_elapsed,
             # Actual MM prefill = clamped text + image placeholder tokens (what
             # drives TTFT), plus the nominal campaign input for reference. Small
             # campaigns (in=128) collapse text to the floor, so the real prefill is
@@ -1114,7 +1122,7 @@ class ServingBenchmarkRunner:
             "mean_e2el_ms": float(np.mean(e2el_arr)),
             "median_e2el_ms": float(np.median(e2el_arr)),
             "p99_e2el_ms": float(np.percentile(e2el_arr, 99)),
-        }
+        })
 
         # TPOT metrics (need >1 token per request)
         if all_tpots:
@@ -1129,15 +1137,6 @@ class ServingBenchmarkRunner:
             result["mean_itl_ms"] = float(np.mean(itl_arr))
             result["median_itl_ms"] = float(np.median(itl_arr))
             result["p99_itl_ms"] = float(np.percentile(itl_arr, 99))
-
-        # Raw per-request samples (ms) so the pooled aggregator can recompute
-        # percentiles + bootstrap CIs across iterations exactly as for the text
-        # path (never averaging per-iteration percentiles).
-        result["raw_ttfts_ms"] = all_ttfts
-        result["raw_itl_blocks_ms"] = all_itl_blocks
-        result["raw_e2els_ms"] = all_e2els
-        result["output_lens"] = all_out_lens
-        result["output_lens_usage"] = all_usage_lens
 
         return result
 
@@ -2126,7 +2125,10 @@ class ServingBenchmarkRunner:
                     ))
                     result["cache"] = self._cache_delta(before, self._metrics_snapshot())
                     elapsed = time.time() - iter_start
-                    logger.info(f"  MM Benchmark {i+1} completed in {elapsed:.1f}s")
+                    if result.get("completed") == 0:
+                        logger.warning(f"MM Benchmark {i+1} produced no successful requests")
+                    else:
+                        logger.info(f"  MM Benchmark {i+1} completed in {elapsed:.1f}s")
                     results.append(result)
                 except ServingConfigError:
                     raise
@@ -2240,11 +2242,11 @@ class ServingBenchmarkRunner:
         # == []) must still enter the pooled path so the all-empty guard below flags
         # it as failed. Testing truthiness dropped such a result to the legacy scalar
         # path, which never sets failed=True, so an all-empty run read as a success.
-        valid = [
+        measured = [
             r for r in results
             if isinstance(r, dict) and ("ttfts" in r or "raw_ttfts_ms" in r)
         ]
-        if not valid:
+        if not measured:
             return self._aggregate_serving_results_legacy(
                 results, model, format, batch_size, multimodal
             )
@@ -2255,8 +2257,13 @@ class ServingBenchmarkRunner:
         per_iter_p99_ttft = []
         tot_completed = tot_failed = tot_empty = 0
         merged_reasons = {}
-        for r in valid:
+        valid = []
+        for r in measured:
             raw = self._extract_raw_samples(r)
+            # Count every MM outcome, but use only iterations with samples
+            # for throughput, repeatability and workload metadata.
+            if not multimodal or raw["ttft_ms"]:
+                valid.append(r)
             pooled_ttft.extend(raw["ttft_ms"])
             pooled_e2e.extend(raw["e2el_ms"])
             pooled_tpot.extend(raw["tpot_ms"])
@@ -2270,11 +2277,8 @@ class ServingBenchmarkRunner:
             for _rsn, _cnt in (r.get("error_reasons") or {}).items():
                 merged_reasons[_rsn] = merged_reasons.get(_rsn, 0) + int(_cnt)
 
-        # Surface outcomes. Percentiles above are success-only (clean). EMPTY
-        # completions (HTTP 200, 0 tokens - e.g. a backend that ignores ignore_eos
-        # replying to a nonsense prompt) are NOT errors: they are counted and
-        # reported separately and EXCLUDED from the failure rate. Only real errors
-        # (exceptions / non-200) count as failures.
+        # Empty completions count toward offered requests but do not count as
+        # failures. HTTP errors, request exceptions and failed streams do.
         offered = tot_completed + tot_empty + tot_failed
         fail_rate = (tot_failed / offered) if offered > 0 else 0.0
         empty_rate = (tot_empty / offered) if offered > 0 else 0.0
@@ -2309,6 +2313,11 @@ class ServingBenchmarkRunner:
                 "error": f"no usable serving samples: {_why} "
                          f"(ok={tot_completed}, empty={tot_empty}, error={tot_failed})",
                 "completed_requests": tot_completed,
+                "offered_requests": offered,
+                "failure_rate": fail_rate,
+                "empty_rate": empty_rate,
+                "iterations_requested": int(getattr(self.config, "num_iterations", len(results))),
+                "iterations_ok": 0,
                 "empty_requests": tot_empty,
                 "failed_requests": tot_failed,
                 "error_reasons": merged_reasons,
@@ -2450,13 +2459,12 @@ class ServingBenchmarkRunner:
         _lens = [x for x in pooled_out_lens if isinstance(x, (int, float)) and x > 0]
         _usage = [u for r in valid for u in (r.get("output_lens_usage") or [])
                   if isinstance(u, (int, float)) and u > 0]
-        _empty = sum(int(r.get("empty") or 0) for r in valid)     # 200 with no tokens
         if self._real_dataset() or not _usage or not _want:
             _honored, _obs = None, None
         else:
             _n_full = sum(1 for x in _usage if x >= _want)
-            _honored = _n_full == len(_usage) and _empty == 0
-            _obs = {"n": _n_full, "of": len(_usage) + _empty}
+            _honored = _n_full == len(_usage) and tot_empty == 0
+            _obs = {"n": _n_full, "of": len(_usage) + tot_empty}
         agg["serving_shape_deterministic"] = _honored
         agg["ignore_eos"] = True                  # requested (back-compat key)
         agg["ignore_eos_honored"] = _honored
@@ -2493,7 +2501,7 @@ class ServingBenchmarkRunner:
         agg["iterations_ok"] = len(valid)     # the iterations the pooled numbers use
         if agg["iterations_ok"] < agg["iterations_requested"]:
             logger.warning(f"Serving: only {agg['iterations_ok']}/{agg['iterations_requested']} "
-                           f"iterations succeeded; the numbers pool those only.")
+                           f"iterations succeeded. Only those contribute latency and throughput.")
         agg["itl_kind"] = "inter_chunk"        # gaps between streamed chunks
         # per_token: (e2e - ttft) / (tokens - 1) from the server's counts; chunk mean
         # for requests whose server sent no usage.

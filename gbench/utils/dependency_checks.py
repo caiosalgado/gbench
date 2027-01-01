@@ -146,12 +146,17 @@ def safe_get_tokenizer(tokenizer_path: str, custom_tokenizer: Optional[str] = No
                        trust_remote_code: bool = False):
     """Safely load a tokenizer without crashing on Ollama tags or invalid HF repo IDs.
 
+    A path that exists on disk is always loaded, so a Windows path (C:\\models\\m: a colon
+    and no forward slash) is not taken for an Ollama tag (llama3:8b).
+
     Prioritizes custom_tokenizer if provided (e.g. via --tokenizer). ``trust_remote_code``:
     core.config.tokenizer_trust_remote_code (--tokenizer-trust-remote-code, else
     --trust-remote-code in --vllm-serve-args).
     """
     target_path = custom_tokenizer or tokenizer_path
-    if not target_path or ":" in target_path or ("/" not in target_path and not os.path.exists(target_path)):
+    if not target_path:
+        return None
+    if not os.path.exists(target_path) and (":" in target_path or "/" not in target_path):
         return None
     try:
         from vllm.tokenizers import get_tokenizer

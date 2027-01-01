@@ -333,6 +333,23 @@ def test_screenspot_draws_its_limit_within_the_shard(monkeypatch):
     assert asked == [None, 2]                  # unsharded: screenspot_v2_targets draws it
 
 
+def _mount_source(cmd, target):
+    """Read the host side of a stub's -v argument, keeping drive letters and colons."""
+    suffix = ":" + target
+    return next(value.removesuffix(suffix) for flag, value in zip(cmd, cmd[1:])
+                if flag == "-v" and value.endswith(suffix))
+
+
+@pytest.mark.parametrize("source", [r"C:\work dir\output", "/tmp/run:1"])
+def test_evaluator_stubs_keep_the_whole_mount_source(source):
+    cmd = ["docker", "run", "-v", f"{source}:/out:rw",
+           "-v", f"{source}/pages:/workspace/data_md/predictions:ro",
+           "-v", f"{source}/metrics:/workspace/result"]
+    assert _mount_source(cmd, "/out:rw") == source
+    assert _mount_source(cmd, "/workspace/data_md/predictions:ro") == f"{source}/pages"
+    assert _mount_source(cmd, "/workspace/result") == f"{source}/metrics"
+
+
 # --------------------------------------------------------------------------- #
 # multipl_e                                                                   #
 # --------------------------------------------------------------------------- #
@@ -347,7 +364,7 @@ def _mpe_samples(n=2, lang="lua"):
 def _evaluator_answers(names):
     """A stub docker run of the MultiPL-E evaluator that returns a result for `names` only."""
     def _run(cmd, **k):
-        out = next(a.split(":", 1)[0] for a in cmd if a.endswith(":/out:rw"))
+        out = _mount_source(cmd, "/out:rw")
         for name in names:
             with open(os.path.join(out, f"{name}.results.json"), "w") as f:
                 json.dump({"name": name, "results": [{"status": "OK", "exit_code": 0}]}, f)
@@ -454,13 +471,12 @@ def _odb_stubs(monkeypatch, tmp_path, pages):
     seen = {"calls": 0}
 
     def _docker(cmd, **k):
-        mounts = {c.split(":")[1]: c.split(":")[0] for c in cmd
-                  if isinstance(c, str) and c.startswith("/") and ":" in c}
+        predictions = _mount_source(cmd, "/workspace/data_md/predictions:ro")
+        result = _mount_source(cmd, "/workspace/result")
         seen["calls"] += 1
-        seen["preds"] = sorted(os.listdir(mounts["/workspace/data_md/predictions"]))
+        seen["preds"] = sorted(os.listdir(predictions))
         # a stand-in composite: 10 points per scored page
-        with open(os.path.join(mounts["/workspace/result"],
-                               "predictions_quick_match_run_summary.json"), "w") as f:
+        with open(os.path.join(result, "predictions_quick_match_run_summary.json"), "w") as f:
             json.dump({"notebook_metric_summary": {"overall_notebook": 10.0 * len(seen["preds"]),
                                                    "metrics": {}}}, f)
         return types.SimpleNamespace(returncode=0, stdout="", stderr="")

@@ -751,6 +751,40 @@ def test_scheduler_offloads_blocking_probes_and_sanitizes_sse(tmp_path):
     asyncio.run(_run())
 
 
+def test_log_subscribers_drain_live_tail_when_job_finishes_during_replay(tmp_path):
+    async def _run():
+        db = JobDatabase(tmp_path / "replay.db")
+        try:
+            qm = QueueManager(db=db, results_dir=tmp_path / "results")
+            spec = JobSpec(
+                mode="performance",
+                models=["google/gemma-4-E4B-it"],
+                num_gpus=1,
+            )
+            job = db.create_job(spec, [], str(tmp_path / "results"))
+            job_id = job["id"]
+            qm._publish_log_line(job_id, "first")
+            qm._publish_log_line(job_id, "second")
+
+            lines = qm.subscribe_logs(job_id)
+            events = qm.subscribe_log_events(job_id, last_event_id="0")
+            assert await anext(lines) == "first"
+            replay = await anext(events)
+            assert (replay.cursor, replay.line) == ("1", "second")
+
+            # Both consumers are suspended at a historical yield.
+            qm._publish_log_line(job_id, "tail")
+            await qm.cancel_job(job_id)
+            remaining = [line async for line in lines]
+            resumed = [(event.cursor, event.line) async for event in events]
+            assert remaining == ["second", "tail"]
+            assert resumed == [("2", "tail")]
+        finally:
+            db.close()
+
+    asyncio.run(asyncio.wait_for(_run(), timeout=5))
+
+
 def test_gcs_status_transitions_to_skipped_on_harness_error_and_cancel(
     tmp_path,
 ):

@@ -30,6 +30,8 @@ and no saved headline is changed.
 * Every question 0 or 1 in both runs: the exact two-sided McNemar test and the
   Bonett-Price interval. Otherwise: a finite-sample bounded-mean betting test
   and interval, assuming independent question-level paired score differences.
+* Perception Test questions can share a video. In that case, use one
+  bounded difference per video for inference and score each question as usual.
 * p-values are Holm-adjusted over the suites compared. "A higher" / "B higher"
   needs an adjusted p below 0.05 and an interval (if there is one) without 0,
   also with the unscored samples left out. "no clear difference" is not proof
@@ -56,7 +58,11 @@ from .merge import (
 )
 
 ALPHA = 0.05
-_BETTING_STAKE = 0.9  # Fixed before observing scores.
+# Betting stakes and their weights, fixed before observing scores. The large
+# stake finds big differences in few questions; the small ones find small
+# differences in many, where the large stake alone loses evidence.
+_BETTING_STAKES = np.array([0.9, 0.5, 0.25, 0.1, 0.05, 0.025, 0.01])
+_LOG_STAKE_WEIGHTS = np.log([0.75] + [0.25 / 6] * 6)
 _Z95 = 1.959963984540054
 _NAMED = 5  # sample names quoted in a reason (the JSON lists them all)
 
@@ -118,10 +124,10 @@ def bounded_mean_test(
 ) -> Tuple[float, Tuple[float, float]]:
     """Finite-sample test and 95% CI for independent bounded paired means.
 
-    For fixed c = _BETTING_STAKE, products of (1+c*d)/(1+c*m)
-    and (1-c*d)/(1-c*m) are positive mean-one martingales under
-    a common conditional mean m. Invert their Markov bounds,
-    spending ALPHA/2 per tail. c < 1 prevents endpoint collapse.
+    For a fixed stake c, products of (1+c*d)/(1+c*m) and (1-c*d)/(1-c*m)
+    are positive mean-one martingales under a common conditional mean m, and
+    so is their average over _BETTING_STAKES with fixed weights. Invert the
+    Markov bounds, spending ALPHA/2 per tail. c < 1 prevents endpoint collapse.
     """
     d = np.asarray(diffs, dtype=float)
     if not d.size or not np.isfinite(d).all() or np.any(np.abs(d) > 1 + 1e-12):
@@ -129,21 +135,37 @@ def bounded_mean_test(
             "Paired score differences must be finite and in [-1, 1]"
         )
 
-    d = np.clip(d, -1.0, 1.0)
-    c = _BETTING_STAKE
-    log_up = float(np.log1p(c * d).sum())
-    log_down = float(np.log1p(-c * d).sum())
+    # Sorted, so that rounding does not depend on the order of the questions.
+    d = np.sort(np.clip(d, -1.0, 1.0))
+    log_up = np.array([np.log1p(c * d).sum() for c in _BETTING_STAKES])
+    log_down = np.array([np.log1p(-c * d).sum() for c in _BETTING_STAKES])
 
-    strongest = max(log_up, log_down)
+    def evidence(logs: np.ndarray, m: float = 0.0) -> float:
+        """Log of the weighted average of the bets against a mean of m."""
+        return float(np.logaddexp.reduce(
+            logs - d.size * np.log1p(_BETTING_STAKES * m) + _LOG_STAKE_WEIGHTS
+        ))
+
+    strongest = max(evidence(log_up), evidence(log_down))
     p_value = (
         min(1.0, 2.0 * math.exp(-strongest))
         if strongest > math.log(2.0) else 1.0
     )
 
     threshold = math.log(2.0 / ALPHA)
-    low = max(-1.0, math.expm1((log_up - threshold) / d.size) / c)
-    high = min(1.0, -math.expm1((log_down - threshold) / d.size) / c)
-    return p_value, (low, high)
+
+    def lower_bound(logs: np.ndarray) -> float:
+        # The evidence falls as m grows: bisect for the largest rejected mean.
+        rejected, kept = -1.0, 1.0
+        for _ in range(60):
+            m = (rejected + kept) / 2
+            if evidence(logs, m) >= threshold:
+                rejected = m
+            else:
+                kept = m
+        return rejected
+
+    return p_value, (lower_bound(log_up), -lower_bound(log_down))
 
 
 def holm(p_values: Sequence[float]) -> List[float]:
@@ -157,7 +179,29 @@ def holm(p_values: Sequence[float]) -> List[float]:
     return out
 
 
-def paired_statistics(pairs: Sequence[Paired]) -> Dict[str, Any]:
+def _video_test(
+    diffs: Sequence[float], videos: Sequence[str],
+) -> Tuple[float, Tuple[float, float]]:
+    """Allow arbitrary dependence within each video, keeping question weights."""
+    groups: Dict[str, List[float]] = {}
+    for video, diff in zip(videos, diffs, strict=True):
+        groups.setdefault(video, []).append(diff)
+
+    # Use a common bound so every question keeps the same weight.
+    # At the true mean the expected factors for each product average to
+    # one. Independence across videos and AM-GM bound the expected product
+    # by one even if individual videos have different means.
+    largest = max(map(len, groups.values()))
+    totals = [sum(ds) / largest for ds in groups.values()]
+    p_value, (low, high) = bounded_mean_test(totals)
+    # Convert the mean of the bounded totals back to a mean per question.
+    scale = largest * len(groups) / len(diffs)
+    return p_value, (max(-1.0, low * scale), min(1.0, high * scale))
+
+
+def paired_statistics(
+    pairs: Sequence[Paired], *, videos: Sequence[str] = (),
+) -> Dict[str, Any]:
     """The paired comparison of B with A over `pairs` (at least one), scores
     and differences in points out of 100."""
     diffs = [p.b - p.a for p in pairs]
@@ -165,7 +209,13 @@ def paired_statistics(pairs: Sequence[Paired]) -> Dict[str, Any]:
     losses = sum(d < -1e-9 for d in diffs)
     n = len(pairs)
     interval: Optional[Tuple[float, float]]
-    if all(x in (0.0, 1.0) for p in pairs for x in (p.a, p.b)):
+    if videos and len(videos) != n:
+        raise ValueError("Expected one video id per paired question")
+    video_count = len(set(videos))
+    if 0 < video_count < n:
+        test = "video_bounded_betting"
+        p_value, interval = _video_test(diffs, videos)
+    elif all(x in (0.0, 1.0) for p in pairs for x in (p.a, p.b)):
         test, p_value = "mcnemar_exact", mcnemar_exact_p(wins, losses)
         interval = mcnemar_interval(wins, losses, n)
     else:
@@ -173,6 +223,7 @@ def paired_statistics(pairs: Sequence[Paired]) -> Dict[str, Any]:
         p_value, interval = bounded_mean_test(diffs)
     return {
         "questions": n,
+        **({"videos": video_count} if videos else {}),
         "score_a": round(sum(p.a for p in pairs) / n * 100.0, 2),
         "score_b": round(sum(p.b for p in pairs) / n * 100.0, 2),
         "difference": round(sum(diffs) / n * 100.0, 2),
@@ -455,6 +506,23 @@ def compare_results(a: Entry, b: Entry) -> Dict[str, Any]:
     if problems:
         return _refuse(row, problems)
 
+    videos = []
+    if ra.get("eval_name") == "perception_test":
+        # The loader saves sample_id:<video>/<question>. Keep pairing by
+        # question and attempt above, including when a run lost a trace.
+        for key, _ in questions:
+            video, _, question = key.removeprefix("sample_id:").rpartition("/")
+            if (not key.startswith("sample_id:") or "/" in video
+                    or not video or not question):
+                return _refuse(row, ["invalid video or question id in sample_key"])
+            videos.append(video)
+        count = len(set(videos))
+        if count < len(videos):
+            row["notes"].append(
+                f"Inference groups {len(videos)} questions by {count} videos. "
+                "Scores and win counts are per question."
+            )
+
     row.update(
         comparable=True,
         score=".".join(path),
@@ -463,13 +531,15 @@ def compare_results(a: Entry, b: Entry) -> Dict[str, Any]:
         unscored_b=unscored["b"],
         missing_a=missing["a"],
         missing_b=missing["b"],
-        **paired_statistics(pairs),
+        **paired_statistics(pairs, videos=videos),
     )
     clean = [p for p in pairs if p.scored]
     row["scored_only"] = (
         None
         if len(clean) == len(pairs) or not clean
-        else paired_statistics(clean)
+        else paired_statistics(
+            clean, videos=[v for v, p in zip(videos, pairs) if p.scored]
+        )
     )
     _add_notes(row, ra, rb, len(pairs) - len(clean))
     return row

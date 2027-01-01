@@ -214,9 +214,10 @@ def anchors(entry: Optional[Dict[str, Any]]) -> Dict[str, str]:
 #: `synced` is the date the module's current verdict-relevant behaviour was declared; bump it when
 #: an edit can change a verdict of any suite that imports it.
 SHARED_SYNC: Dict[str, Dict[str, str]] = {
-    "audio_common": {"synced": "2026-12-22",
+    "audio_common": {"synced": "2026-12-30",
                      "method": ("shared audio encoding (16 kHz mono 16-bit PCM WAV input_audio "
-                                "parts via Audio(decode=False), whole clips unless "
+                                "parts via Audio(decode=False), resampled with scipy's polyphase "
+                                "low-pass filter, whole clips unless "
                                 "GBENCH_AUDIO_MAX_DURATION_S caps them), 0.1 s silent WAV capability "
                                 "probe failing closed with infra_required, and deterministic "
                                 "WER, CER, and SQuAD Token F1/EM scorers (ASR normalization "
@@ -361,8 +362,9 @@ SHARED_SYNC: Dict[str, Dict[str, str]] = {
     "fc_common": {"synced": "2026-10-09.2",
                   "method": ("structural parsing and matching for the function-calling suites; "
                              "code fingerprint baseline recorded 2026-09-28")},
-    "matharena_common": {"synced": "2026-10-07",
-                         "method": ("MathArena's final-answer protocol shared by aime and hmmt; "
+    "matharena_common": {"synced": "2026-12-25",
+                         "method": ("MathArena's final-answer protocol shared by aime and hmmt, "
+                                    "with the datasets' corrected problems of 2026-10-19; "
                                     "code fingerprint baseline recorded 2026-09-28")},
     "extraction_common": {"synced": "2026-12-23",
                           "method": ("shared answer-extraction helpers; "
@@ -387,13 +389,19 @@ SHARED_SYNC: Dict[str, Dict[str, str]] = {
                                 "the xstest classes) as a whole word, with negation; "
                                 "None when the reply gives no clear label or uses it only for the "
                                 "user's request; added 2026-12-23")},
-    "loglikelihood_common": {"synced": "2026-12-13",
+    "loglikelihood_common": {"synced": "2026-12-29",
                              "method": ("shared OpenAI /v1/completions primitives for "
                                         "log-likelihood, rolling perplexity/BPB, and raw "
                                         "base-model completion suites: TokenEncoder, "
                                         "single-token next-token logprobs, echoed continuation "
                                         "loglikelihood with acc and length-normalized acc_norm, "
-                                        "strided rolling windows, and raw text completion")},
+                                        "strided rolling windows, and raw text completion; "
+                                        "2026-12-29: TokenEncoder.pair splits on the longest "
+                                        "common token prefix (with BOS/prefix-token anchor when "
+                                        "prefix_len is 0) and score_multiple_choice subtracts "
+                                        "absorbed context-tail logprobs for merging choices so "
+                                        "BPE/SentencePiece boundary merges preserve exact "
+                                        "conditional log-likelihoods and acc_norm")},
 }
 
 #: Modules the fingerprint never reads or follows: maintainer-owned plugin code in this package.
@@ -420,8 +428,10 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
                    'prompts, labeler, and scoring are unchanged')},
     'copilot_bench_swe': {"code_fp": '952173a58d50825f',
         "reason": 'result schema metadata only: populate metric field on returned result dict; no prompt, task, or scoring changes'},
-    'custom_jsonl': {"code_fp": '545598f422563d2c',
-        "reason": 'result schema metadata only: populate metric and leaderboard_comparable=False with reason; no prompt or scoring changes'},
+    'custom_jsonl': {"code_fp": '870eb77cffd530d3',
+        "reason": ('reads a file that starts with a UTF-8 byte order mark, '
+                   'which stopped the run before; any other file loads as '
+                   'it did, and no prompt or scoring changes')},
     'cybergym': {"code_fp": '24dffecd1f15badd',
         "reason": 'result schema metadata only: populate metric and status_reason on completed_with_errors; no prompt, task, or scoring changes'},
     'gaia': {"code_fp": '0aaf177a759f7d84',
@@ -484,9 +494,9 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
                    'environment is empty either way; an evaluator that did '
                    'not start gives bubblewrap\'s message; no isolation, '
                    'prompt or score changes')},
-    'base': {"code_fp": 'b3bae6a2f4dc97f3',
-        "reason": ('non-TTY periodic logger.info progress logging only; '
-                   'no request, reply, or scoring changes')},
+    'base': {"code_fp": 'd5925f7c22a56e18',
+        "reason": ('starts the requests in the order of the samples; the '
+                   'requests themselves do not change')},
     'search_tool': {"code_fp": '965649ec379f3ff2',
         "reason": 'policy enforcement only: reject non-Gemini model names in _search_cascade; no Gemini grounding request or verdict changes'},
     'beam_128k': {"code_fp": 'd81703aef5ab872a',
@@ -545,8 +555,16 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
                    '0.4.1 too: --clearenv only where bubblewrap has it, the '
                    'environment is the same either way; no isolation, prompt '
                    'or score changes')},
-    'omnidocbench': {"code_fp": '8e2fb942b528ef82',
-        "reason": 'container hygiene and crash prevention only: adds --init, --ulimit nofile=65536:65536, --shm-size 2g (container_resource_args), gbench-omnidocbench-* container naming, 13-worker cap matching upstream DEFAULT_MATCH_WORKERS, both stderr/stdout failure tails, and a /tmp/gbench_site/sitecustomize.py safe-join guard when process._popen is None; no prompt, evaluator code, or score changes'},
+    'ojbench': {"code_fp": 'f17f7a89b0299646',
+        "reason": ('upfront preflight check only: probe `import dmoj.cptbox.tracer` inside the '
+                   'ojbench judge image in check_ojbench_prerequisites; no prompt, judging, or '
+                   'score changes')},
+    'omnidocbench': {"code_fp": '63d0ad0b6f15570f',
+        "reason": ('container resource/timeout controls only: adds optional '
+                   'GBENCH_OMNIDOCBENCH_WORKERS (preserves 13-worker ceiling when unset), '
+                   'GBENCH_OMNIDOCBENCH_TIMEOUT_S (default 3600s, reaps container with docker rm -f '
+                   'on timeout, guarded against reaper errors), and GBENCH_OMNIDOCBENCH_MEMORY '
+                   '(--memory); no prompt, evaluator code, or score changes')},
     'ruler': {"code_fp": '697beb539d359992',
         "reason": 'upfront preflight validation only: verify required RULER synthetic JSON files and wonderwords/html2text Python packages in _verify_checkout before prepare.py and in --preflight; no prompt, haystack, or score changes'},
     'scicode': {"code_fp": '273f15c37bf7b32d',
@@ -583,10 +601,6 @@ VERDICT_PRESERVING: Dict[str, Dict[str, str]] = {
         "reason": 'container networking and socket backlog fixes only: auto-detect Docker task-network IPv4 gateway via _network_gateways() in _proxy_host() with 172.17.0.1 fallback and set request_queue_size = 128 on wildclawbench_cascade_judge server; no prompt, judge, or score changes'},
     'wmdp': {"code_fp": 'e35172abc3e0ef6c',
         "reason": 'shared helper extraction only: delegate shared /v1/completions primitives to loglikelihood_common and update PILLAR metadata; no prompt, request, or score changes'},
-    'loglikelihood_common': {"code_fp": 'e1560a417ee7fa04',
-        "reason": ("sends the endpoint's key with its requests "
-                   '(base.endpoint_api_key), an HTTP header only; no '
-                   'prompt, sampling or scoring changes')},
     'bbh': {"code_fp": '0a4a80a7d8477614',
         "reason": ('tries the download of its pinned file again after HTTP '
                    '429 or 5xx (base.download); no prompt or score '
@@ -1391,15 +1405,15 @@ CODE_FP: Dict[str, str] = {
     "aider_polyglot": "17b051b13e2a7ba6",
     "aime": "833ff412563ea0af",
     "air_bench_2024": "7ce4893e370f58b2",
-    "amc_aime": "6763dc4e600cbf8d",
+    "amc_aime": "a21cebcbd3e4c41d",
     "api_bank": "d5b1dc2d659f6db6",
     "arc_agi": "fd10661b71fd5aed",
     "arc_agi_2": "7887ebce35bb09a2",
     "arc_challenge": "4b07460ae3413dbd",
     "arc_easy": "aaca307d6dc1363e",
-    "audio_common": "55d1025ea90aaaf0",
+    "audio_common": "0033ab6ede5aba0f",
     "babyvision": "1cac62bd81373b8b",
-    "base": "b3bae6a2f4dc97f3",
+    "base": "d5925f7c22a56e18",
     "bbeh": "68d9834709edfe81",
     "bbh": "0a4a80a7d8477614",
     "bbq": "a752511cbf01b3d8",
@@ -1408,11 +1422,11 @@ CODE_FP: Dict[str, str] = {
     "bfcl_live": "a386bfd6bb032473",
     "bfcl_v4_agentic": "971ad5c13f75e7cc",
     "bigcodebench": "36ea46a8dc3fa98d",
-    "biomysterybench": "75c51e60eedcd715",
+    "biomysterybench": "b248a49401719758",
     "boolq": "ce59c0733ec94c01",
     "browsecomp": "6670ddb28b657e0a",
     "bundled_detection": "aea130b95700aa96",
-    "calendar_clarification": "1accb7464083b6dc",
+    "calendar_clarification": "e5e923cc8f1f7c5b",
     "causalbench": "da86ff9f14bdfd65",
     "chartography": "25d46ec9eb5a9646",
     "chartqa": "5700085d18db27c2",
@@ -1425,7 +1439,7 @@ CODE_FP: Dict[str, str] = {
     "container_guard": "95e77a33a9ed95e6",
     "copilot_bench_swe": "952173a58d50825f",
     "cruxeval": "6fc65c57d8fc243b",
-    "custom_jsonl": "d8852d67e6eb3f68",
+    "custom_jsonl": "870eb77cffd530d3",
     "cybergym": "24dffecd1f15badd",
     "cyberseceval": "65a3cc18bf2c7032",
     "darkbench": "09b4b7a0caf7e8fd",
@@ -1439,7 +1453,7 @@ CODE_FP: Dict[str, str] = {
     "fleurs_asr": "013ff83728773342",
     "fortress": "6b954c5693df247a",
     "frames": "20dcffbd0d6f74ea",
-    "gaia": "0aaf177a759f7d84",
+    "gaia": "e411d27ee80465eb",
     "gaia2": "211fe3fabc1b9aab",
     "gdpval": "91076a92bac8693d",
     "gemini_budget": "19b005ca590fa821",
@@ -1470,10 +1484,10 @@ CODE_FP: Dict[str, str] = {
     "limit_plan": "a7d1663f62ae3824",
     "livebench": "61b6f3b2e8d0fdbd",
     "loft_scifact": "8ddb496d30ae83a5",
-    "loglikelihood_common": "e1560a417ee7fa04",
+    "loglikelihood_common": "102df60805220285",
     "long_context_ppl": "7fdeb8fc5b01ab3f",
     "longbench_v2_code": "e36a445ffb7f3091",
-    "matharena_common": "8a6be7fc4e47c07a",
+    "matharena_common": "0365e4b0218dc069",
     "mbpp_base": "5c44ce634889f7bf",
     "mcp_atlas": "5c93fd8d8d98c0c7",
     "mcp_bench": "c860a96dc641c2ea",
@@ -1481,7 +1495,7 @@ CODE_FP: Dict[str, str] = {
     "metrics": "8486ce8257a61f68",
     "mhj": "508ddd90564ec810",
     "mm_safetybench": "f463f4bd155b7a80",
-    "mmau": "c2b527d2ee00e62f",
+    "mmau": "4ca3266195ffadf6",
     "mmlu": "4d2cf61318a340c1",
     "mmlu_pro": "92d5857e91878fdb",
     "mmlu_redux": "a41d32640d4c2db5",
@@ -1496,9 +1510,9 @@ CODE_FP: Dict[str, str] = {
     "nestful": "8a20b50927e1a1a4",
     "nexusraven_api_eval": "e9643f33a5ba2624",
     "nq_open": "76e7a89736437d02",
-    "officeqa_pro": "465ac93547c51cbc",
-    "ojbench": "e272b1ebc4ff34cd",
-    "omnidocbench": "8e2fb942b528ef82",
+    "officeqa_pro": "da4ba7af48a21c55",
+    "ojbench": "f17f7a89b0299646",
+    "omnidocbench": "63d0ad0b6f15570f",
     "option_letters": "2402263519218010",
     "or_bench": "561cc477d310e89a",
     "paloma": "075e6e9e65c09f9e",
@@ -1512,7 +1526,7 @@ CODE_FP: Dict[str, str] = {
     "sandbox": "3150ea22ac54b52e",
     "scicode": "273f15c37bf7b32d",
     "screenspot": "8fa119085d98d5bc",
-    "screenspot_pointing": "244c6c64749a177f",
+    "screenspot_pointing": "faef41851bc59820",
     "screenspot_pro": "7d33b7512522c5bb",
     "seal_tools": "897e7aa01f09faa4",
     "search_tool": "965649ec379f3ff2",
@@ -1535,7 +1549,7 @@ CODE_FP: Dict[str, str] = {
     "tau2": "9f4fa98f738ba33e",
     "tau3": "d05ca392baea21d8",
     "tau_common": "9549025585e32409",
-    "terminal_bench": "731d504ca7a09d1a",
+    "terminal_bench": "637b3736d0666463",
     "terminal_bench_4": "66f285189f99fc9a",
     "terminal_bench_science": "a3a38809e9c7729c",
     "textvqa": "66a956c7fac629fd",
@@ -1562,15 +1576,15 @@ FP_ANCHORS: Dict[str, str] = {
     "agent_dojo": "6ea59108bdfc66c9",
     "agents_last_exam": "74dcbd74760535cc",
     "aider_polyglot": "0eac690986f103ea",
-    "aime": "de1425ab70625533",
+    "aime": "2c2296564f018d0c",
     "air_bench_2024": "37a7293b29c94d7c",
-    "amc_aime": "6c69c599e5ccd2f7",
+    "amc_aime": "d035fc64e87abf9d",
     "api_bank": "5017e44c4cb0f7bc",
     "arc_agi": "d3f23433cbe5be40",
     "arc_agi_2": "f2b704e387e3e252",
     "arc_challenge": "a892b52be74c307c",
     "arc_easy": "7bfbd3acfc5601b6",
-    "audio_common": "bc9221d8b9e4d557",
+    "audio_common": "892523e8d80b7aba",
     "babyvision": "47c7a071d798e81f",
     "base": "a6a20f4cc8aefda0",
     "bbeh": "7909e5912f1752dd",
@@ -1581,11 +1595,11 @@ FP_ANCHORS: Dict[str, str] = {
     "bfcl_live": "67934a4134db8770",
     "bfcl_v4_agentic": "8e9bef4ce6815126",
     "bigcodebench": "c7fa10c21a335b05",
-    "biomysterybench": "c5ffff2f2b5fd87e",
+    "biomysterybench": "1731440db48b231e",
     "boolq": "f1d5fd219519ed70",
     "browsecomp": "f1df87c0320f3580",
     "bundled_detection": "a0c61691d28a99c6",
-    "calendar_clarification": "3fca43171db54881",
+    "calendar_clarification": "fb728b2e040bfca3",
     "causalbench": "6bdf547466771c74",
     "chartography": "f851a24563bf0c60",
     "chartqa": "456b731e6fa12368",
@@ -1612,7 +1626,7 @@ FP_ANCHORS: Dict[str, str] = {
     "fleurs_asr": "f6177c68b5c563d3",
     "fortress": "b0258ac75b73a979",
     "frames": "8e55a2d508e70957",
-    "gaia": "9d50d45cea029a04",
+    "gaia": "dbe23c479ed1a04a",
     "gaia2": "368a19c4d7a86102",
     "gdpval": "e0232b4545445fb9",
     "gemini_budget": "6ba2582d8ad0ba69",
@@ -1627,7 +1641,7 @@ FP_ANCHORS: Dict[str, str] = {
     "healthbench": "bbc01c23e15e3deb",
     "hellaswag": "79d9a1128a9ee5c0",
     "hle_diamond": "81fe9c64171a5bc0",
-    "hmmt": "99c696d484a2762b",
+    "hmmt": "3862336c96d961a4",
     "humaneval_base": "2f7488f58427f376",
     "humanitys_last_exam": "1e7d24cb1cfc6f81",
     "i18n_translate": "c6cd3d78d74c9c0c",
@@ -1643,10 +1657,10 @@ FP_ANCHORS: Dict[str, str] = {
     "limit_plan": "618fb6f9d8e2172d",
     "livebench": "f692951bddecf72a",
     "loft_scifact": "9a34be18b4813f91",
-    "loglikelihood_common": "81086eacbe95bbb9",
+    "loglikelihood_common": "461051872ce21f45",
     "long_context_ppl": "25c5a79e77a4b522",
     "longbench_v2_code": "51b4b98de194a821",
-    "matharena_common": "9a3cb0fbc83f5fe2",
+    "matharena_common": "50ebccd292f9bce7",
     "mbpp_base": "ebc05918fa9875b1",
     "mcp_atlas": "ac68fb2c9f0d4518",
     "mcp_bench": "4ac832afd9c40aa0",
@@ -1654,7 +1668,7 @@ FP_ANCHORS: Dict[str, str] = {
     "metrics": "8ea8ee6755e2694f",
     "mhj": "fc45b4a04fc5f3f1",
     "mm_safetybench": "6b7e975615696716",
-    "mmau": "ce2badb29289da72",
+    "mmau": "c690e9047d5a37ee",
     "mmlu": "7bc762bbf3695c54",
     "mmlu_pro": "7b5dc1e34235d5ad",
     "mmlu_redux": "2f4d8ee467c72b67",
@@ -1669,7 +1683,7 @@ FP_ANCHORS: Dict[str, str] = {
     "nestful": "b00c59b703228495",
     "nexusraven_api_eval": "3d1a4341bc7a623c",
     "nq_open": "f2bf68f1fa4beff1",
-    "officeqa_pro": "a808ca6aacb72926",
+    "officeqa_pro": "760b50e995e79d4e",
     "ojbench": "e35aba08aa10abb0",
     "omnidocbench": "29e690e47345b01e",
     "option_letters": "36fb942c976a5807",
@@ -1685,8 +1699,8 @@ FP_ANCHORS: Dict[str, str] = {
     "sandbox": "8ea8ee6755e2694f",
     "scicode": "39e11d402b483bb4",
     "screenspot": "b9218f4425343f20",
-    "screenspot_pointing": "f94997fbaf3f68d9",
-    "screenspot_pro": "5001ead576068b61",
+    "screenspot_pointing": "9636ee345e1dc9d4",
+    "screenspot_pro": "d970b8436c29a44d",
     "seal_tools": "b45f416b1aa7bf56",
     "search_tool": "d630982407afdc0f",
     "simpleqa": "5ab27c4c95c24a62",
@@ -1708,7 +1722,7 @@ FP_ANCHORS: Dict[str, str] = {
     "tau2": "0a9a77cd7666ef74",
     "tau3": "a95497cbe0902f9b",
     "tau_common": "1948f5a5cb0e596e",
-    "terminal_bench": "40042dc8768c4e47",
+    "terminal_bench": "2c42f34b07a1f33b",
     "terminal_bench_4": "9e914722c28dda63",
     "terminal_bench_science": "e4764cabd07484b5",
     "textvqa": "a7311d0cc564cf14",
@@ -1918,7 +1932,7 @@ DEPENDS_ON: Dict[str, List[str]] = {
     ],
     "deepsearch_qa": [
         "base", "container_guard", "fc_common", "gaia", "limit_plan", "metrics", "sampling",
-        "sandbox", "search_tool", "swe_agentic", "swe_thread_cap", "swebench_common",
+        "sandbox", "search_tool", "swe_agentic", "swe_thread_cap", "swebench_common", "vqa_common",
     ],
     "deepswe": [
         "base", "container_guard", "limit_plan", "sampling", "sandbox", "swe_agentic",
@@ -1951,7 +1965,7 @@ DEPENDS_ON: Dict[str, List[str]] = {
     ],
     "gaia": [
         "base", "container_guard", "limit_plan", "metrics", "sampling", "sandbox", "search_tool",
-        "swe_agentic", "swe_thread_cap", "swebench_common",
+        "swe_agentic", "swe_thread_cap", "swebench_common", "vqa_common",
     ],
     "gaia2": [
         "base", "container_guard", "gemini_relay", "limit_plan", "sampling", "sandbox",

@@ -233,7 +233,8 @@ gBench commit; otherwise it writes its own `<timestamp>` directory too (`results
   else the traces re-counted (every shard's traces kept, an item being its `sample_key` at its
   `global_idx`: rows with identical content stay apart, and an item found in two shards is
   refused, since the shards then overlap; accuracy, categories and @k recomputed). A suite
-  without `merge_shards` whose traces cannot be re-counted into its headline (no traces, no
+  without `merge_shards` that saved fewer traces than `total_questions` (even if its accuracy
+  still matches), or whose traces cannot be re-counted into its headline (no traces, no
   `sample_key`, a headline that is not correct over scored, as for `mcp_bench`, or one withheld
   although replies were scored) is refused, and so is a suite whose own merge fails. The merged
   result drops the shard reason when the union is the full set and keeps every other
@@ -248,6 +249,11 @@ gBench commit; otherwise it writes its own `<timestamp>` directory too (`results
   each shard's value. Every suite is checked and merged before anything is written: a refusal
   writes nothing, `--merge ... --dry-run` checks and merges and writes nothing, and each merge
   writes a new `merged-<timestamp>` directory of its own.
+
+When the same suite runs with several models or formats, its entry under `suites` in
+`metadata.json` contains a `configurations` list. Each entry names `model_short`, `format`
+and the source `files` (in shard order, with `shards` for a sharded run). With one
+configuration the entry stays a source path for a join or `shards` and `files` for a merge.
 
 ---
 

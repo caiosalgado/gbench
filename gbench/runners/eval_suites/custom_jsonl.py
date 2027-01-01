@@ -39,7 +39,8 @@ def _load_custom_jsonl_samples(
 
     samples = []
     text_golds = []
-    with open(path, "r", encoding="utf-8") as f:
+    # utf-8-sig drops the byte order mark some Windows tools write; json.loads rejects one.
+    with open(path, "r", encoding="utf-8-sig") as f:
         for idx, line in enumerate(f):
             line = line.strip()
             if not line:

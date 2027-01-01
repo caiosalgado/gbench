@@ -383,6 +383,16 @@ def test_merge_joins_unsharded_runs_of_different_suites(tmp_path):
     assert json.loads((out / "eval_ifeval_m_remote-endpoint.json").read_text())["accuracy"] == 80
 
 
+def test_merge_joins_runs_with_known_and_unknown_commits(tmp_path):
+    a, b, out = tmp_path / "a", tmp_path / "b", tmp_path / "out"
+    _result(a, "gsm8k")
+    _result(b, "ifeval")
+    (b / "metadata.json").write_text(json.dumps({"gbench": {"commit": None, "dirty": None}}))
+    merge.merge_runs([a, b], out)
+    meta = json.loads((out / "metadata.json").read_text())
+    assert meta["gbench_commits"] == ["abc", None]
+
+
 def test_merge_refuses_a_suite_found_twice_and_a_mix_of_shards(tmp_path):
     _result(tmp_path / "r1", "gsm8k")
     _result(tmp_path / "r2", "gsm8k")

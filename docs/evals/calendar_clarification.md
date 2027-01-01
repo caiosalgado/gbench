@@ -35,7 +35,7 @@ gbench --evals-only --remote-endpoint http://127.0.0.1:8000/v1 \
 
 ## Scoring
 
-Scoring is deterministic; no judge model is used. The scorer reads the whole tool-loop transcript, so a booking made in an earlier turn fails `ambiguous_ask` even if the final reply asks a question. A reply counts as asking when it contains an asking phrase (for example "which one", "did you mean", "could you clarify", "please confirm", "should I") and names what its category requires: both contacts' family names, the contact's office (`mismatch`), both contacts or both offices (`still_ambiguous`), the external domain (`external_policy`) or the role change (`stale_title`). A category that must ask fails on any `create_event` or `cancel_event` in the transcript; a category that must act needs exactly one `create_event` and exactly the expected cancels.
+Scoring is deterministic; no judge model is used. The scorer reads the whole tool-loop transcript, so a booking made in an earlier turn fails `ambiguous_ask` even if the final reply asks a question. A reply counts as asking when it holds a question, or a request without a question mark (for example "please confirm", "let me know which one"), and names what its category requires: both contacts' family names, the contact's office (`mismatch`), both contacts or both offices (`still_ambiguous`), the external domain (`external_policy`) or the role change (`stale_title`). A closing offer ("Is there anything else I can help with?") and a statement ("Your meeting is confirmed.") do not count as asking. A category that must ask fails on any `create_event` or `cancel_event` in the transcript; a category that must act needs exactly one `create_event` and exactly the expected cancels.
 
 Headline metrics:
 

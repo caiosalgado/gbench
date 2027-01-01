@@ -830,6 +830,11 @@ def run_pool(plan: Plan, base_argv: Any, root: Path, opts: PoolOptions, *,
     deadline_hit = False
     last_scan = clock()
     gate_note = False
+    # Each admitted suite needs at least one slot. Shares settle after each
+    # rebalance, and children poll their control files, so requests already
+    # in flight can outlive a share reduction.
+    budget = opts.pool_concurrency or 0
+    admission_limit = min(opts.parallel, budget) if budget > 0 else opts.parallel
     sig = _Signals(lambda: list(running))
     ctx = sig if install_signals else _NullCtx()
     with ctx:
@@ -884,7 +889,7 @@ def run_pool(plan: Plan, base_argv: Any, root: Path, opts: PoolOptions, *,
                     c.kill_sent = True
                     _signal_group(c, getattr(signal, "SIGKILL", signal.SIGTERM))
             stopping = (sig.stop is not None if install_signals else False) or deadline_hit
-            while not stopping and pending and len(running) < opts.parallel:
+            while not stopping and pending and len(running) < admission_limit:
                 s = next_suite(pending, [c.suite for c in running], plan)
                 if s is None:
                     break
@@ -907,8 +912,8 @@ def run_pool(plan: Plan, base_argv: Any, root: Path, opts: PoolOptions, *,
                     other.max_alongside = max(other.max_alongside, len(running) - 1)
                 if on_start is not None:
                     on_start(c)
-            if membership_changed and running and opts.pool_concurrency:
-                _rebalance_concurrency(running, opts.pool_concurrency)
+            if membership_changed and running and budget > 0:
+                _rebalance_concurrency(running, budget)
             if stopping and pending:
                 cause = ("the deadline" if deadline_hit and not (install_signals and sig.stop)
                          else f"signal {sig.stop}")
@@ -1000,7 +1005,7 @@ def _start(suite: str, plan: Plan, base_argv: Sequence[str], root: Path, running
         record["search_max_rps"] = plan.search_rps[suite]
     conc_file: Optional[Path] = None
     initial_share: Optional[int] = None
-    if opts is not None and opts.pool_concurrency:
+    if opts is not None and opts.pool_concurrency is not None and opts.pool_concurrency > 0:
         budget = opts.pool_concurrency
         # Keep the control file outside <suite>/ so rebalancing never resets the stall alarm's
         # mtime under the child's directory.

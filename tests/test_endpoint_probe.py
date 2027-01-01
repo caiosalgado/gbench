@@ -68,6 +68,19 @@ def test_slow_accept_is_supported():
         srv.shutdown()
 
 
+def test_connect_timeout_is_inconclusive(monkeypatch):
+    """A host that never accepts the connection (a firewall dropping packets, a wrong address)
+    was sent no image, so its timeout is not the slow-generation timeout above. No server can
+    drop a loopback SYN portably, so socket.create_connection stands in for one."""
+    def _drop(*_args, **_kwargs):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("socket.create_connection", _drop)
+    probe = probe_multimodal("http://127.0.0.1:9/v1", "dead", timeout=2)
+    assert probe.verdict == "inconclusive"
+    assert "timed out" in probe.reason
+
+
 def test_fast_reject_is_unsupported():
     """A text-only model rejects an image payload fast with an HTTP 4xx."""
     srv, port = _serve(_make_handler(400, body={"error": "no image support"}))

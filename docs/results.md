@@ -126,10 +126,17 @@ difference B-A with a 95% interval, the questions B wins, loses and ties, a p-va
 - **Test.** When every question scores 0 or 1: the exact two-sided McNemar test with the
   Bonett-Price interval. Otherwise: a finite-sample bounded-mean betting test with an inverted
   95% interval. This assumes independent question-level differences in [-1,1] with a common
-  conditional mean, not symmetric differences. A fixed interior stake of 0.9 avoids
-  zero-valued endpoint factors; the test can be conservative. p-values are
+  conditional mean, not symmetric differences. The test averages bets at fixed stakes from
+  0.9 down to 0.01, so that small differences can be found when there are many questions; it can
+  still be conservative. p-values are
   Holm-adjusted over the suites compared (`p Holm`); intervals are not adjusted. A verdict of
   `higher` needs an adjusted p below 0.05, and an interval, where there is one, without 0.
+- **Perception Test.** Several questions about one video can succeed or fail together. When
+  `perception_test` questions share a video, the test and interval assume independence between
+  videos for the fixed set of questions. The scores, N and win counts still count questions.
+  For the bounded test, divide each video's total paired difference by the largest question
+  count on any video. Scale the interval back to the mean per question. The report includes
+  the number of videos. With one question per video the usual test applies.
 - **Unscored and lost samples** count as 0 and are counted (`unscored_*`, `missing_*`). A saved
   headline leaves unscored samples out, so the two numbers can differ; a note then gives both. A
   difference that disappears when those samples are left out is reported as `no clear difference`.

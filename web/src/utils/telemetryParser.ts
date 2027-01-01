@@ -137,21 +137,6 @@ function isTqdmNoise(text: string): boolean {
   return false;
 }
 
-function isBenignErrorMention(body: string): boolean {
-  const lower = body.toLowerCase();
-  if (
-    lower.includes('0 error') ||
-    lower.includes('error=0') ||
-    lower.includes('errors=0') ||
-    lower.includes('errors: 0') ||
-    lower.includes('error_reasons: {}') ||
-    lower.includes('--no-stress-test')
-  ) {
-    return true;
-  }
-  return false;
-}
-
 function truncateMilestone(text: string): string {
   if (text.length <= MAX_MILESTONE_TEXT) return text;
   return `${text.slice(0, MAX_MILESTONE_TEXT - 1)}…`;
@@ -891,7 +876,7 @@ export function parseTelemetryLines(
       body.includes('Failed to start vLLM server') ||
       body.includes('Failed to stage ');
 
-    if (isErrorLine && !isBenignErrorMention(body)) {
+    if (isErrorLine) {
       errorCount += 1;
       latestError = truncateMilestone(body);
       addMilestone(i, timestamp, 'error', body);

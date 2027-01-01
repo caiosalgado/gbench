@@ -88,6 +88,32 @@ class TokenEncoder:
         loglikelihood_rolling does: `prefix_token_id` is put before it, and is not scored."""
         return list(self.tok.encode(text, add_special_tokens=False))
 
+    def _split_pair(
+        self,
+        context_enc: List[int],
+        whole_enc: List[int],
+    ) -> Tuple[List[int], List[int], int]:
+        """Split whole_enc against context_enc on their longest common token prefix.
+
+        Returns (ctx_ids, cont_ids, prefix_len) where prefix_len is the shared
+        prefix length in context_enc before any BOS/prefix-token anchor.
+        """
+        prefix_len = 0
+        limit = min(len(context_enc), len(whole_enc))
+        while prefix_len < limit and context_enc[prefix_len] == whole_enc[prefix_len]:
+            prefix_len += 1
+        ctx_ids = whole_enc[:prefix_len]
+        cont_ids = whole_enc[prefix_len:]
+        # Echoed prompt logprobs are undefined at token index 0 (no prior token),
+        # so if the whole context merged away (or was empty), anchor on a single
+        # leading BOS/prefix token without duplicating BOS.
+        if not ctx_ids and cont_ids:
+            if self.bos_prepended and cont_ids[0] == self.bos_token_id:
+                ctx_ids, cont_ids = cont_ids[:1], cont_ids[1:]
+            elif self.prefix_token_id is not None:
+                ctx_ids = [self.prefix_token_id]
+        return ctx_ids, cont_ids, prefix_len
+
     def pair(self, context: str, continuation: str) -> Tuple[List[int], List[int]]:
         n_spaces = len(context) - len(context.rstrip())
         if n_spaces > 0:
@@ -95,7 +121,8 @@ class TokenEncoder:
             context = context[:-n_spaces]
         whole_enc = self.encode(context + continuation)
         context_enc = self.encode(context)
-        return context_enc, whole_enc[len(context_enc):]
+        ctx_ids, cont_ids, _ = self._split_pair(context_enc, whole_enc)
+        return ctx_ids, cont_ids
 
 
 def load_tokenizer(name: str, suite: str, docs_url: str) -> Any:
@@ -290,6 +317,31 @@ def continuation_logprob_sum(choice: Dict[str, Any], ctxlen: int, n_cont: int) -
     return float(sum(continuation_token_logprobs(choice, ctxlen, n_cont)))
 
 
+async def _echo_pair(
+    session: Any,
+    url: str,
+    model_name: str,
+    ctx_ids: List[int],
+    cont_ids: List[int],
+    semaphore: Any,
+    *,
+    temperature: float = 0.0,
+    logprobs: int = LM_EVAL_LOGPROBS,
+    retries: int = DEFAULT_RETRIES,
+) -> Tuple[float, Optional[Dict[str, Any]]]:
+    """Echo one (context, continuation) pair and return (logprob_sum, raw_choice)."""
+    if not cont_ids:
+        return 0.0, None
+    choice = await post_one_choice(
+        session,
+        url,
+        echo_payload(model_name, ctx_ids + cont_ids, temperature, logprobs=logprobs),
+        semaphore,
+        retries=retries,
+    )
+    return continuation_logprob_sum(choice, len(ctx_ids), len(cont_ids)), choice
+
+
 async def score_continuation_echo(
     session: Any,
     url: str,
@@ -303,16 +355,144 @@ async def score_continuation_echo(
     retries: int = DEFAULT_RETRIES,
 ) -> float:
     """Score one (context, continuation) pair with echo=True, max_tokens=0."""
-    if not cont_ids:
-        return 0.0
-    choice = await post_one_choice(
+    ll, _ = await _echo_pair(
         session,
         url,
-        echo_payload(model_name, ctx_ids + cont_ids, temperature, logprobs=logprobs),
+        model_name,
+        ctx_ids,
+        cont_ids,
         semaphore,
+        temperature=temperature,
+        logprobs=logprobs,
         retries=retries,
     )
-    return continuation_logprob_sum(choice, len(ctx_ids), len(cont_ids))
+    return ll
+
+
+async def _score_merged_multiple_choice_echo(
+    session: Any,
+    url: str,
+    model_name: str,
+    enc: TokenEncoder,
+    base_ctx_ids: List[int],
+    pairs: Sequence[Tuple[List[int], List[int]]],
+    prefix_lens: Sequence[int],
+    semaphore: Any,
+    *,
+    temperature: float = 0.0,
+    retries: int = DEFAULT_RETRIES,
+) -> Tuple[Optional[List[float]], Optional[str]]:
+    """Echo multiple-choice pairs when >=1 choice merged across the context boundary.
+
+    Non-merging choices (prefix_len == len(base_ctx_ids)) keep their exact conditional
+    log-likelihood log P(cont | base_ctx_ids) unchanged. Each merging choice j has raw
+    echo logprob log P(whole_j[p_j:] | anchor_j), from which we subtract the absorbed
+    context-tail logprob log P(base_ctx_ids[p_j:] | anchor_j) so every choice evaluates
+    log [P(whole_j) / P(base_ctx_ids)] on the same scale without shifting non-merging
+    choices or distorting acc_norm.
+    """
+    base_len = len(base_ctx_ids)
+    # Any non-merging choice that sends an echo already carries token_logprobs for
+    # base_ctx_ids[1:base_len], avoiding an extra context echo request.
+    reuse_idx = next(
+        (i for i, (p, (_, cont)) in enumerate(zip(prefix_lens, pairs)) if p == base_len and cont),
+        None,
+    )
+    base_has_bos = bool(
+        enc.bos_prepended and base_len > 0 and base_ctx_ids[0] == enc.bos_token_id
+    )
+    has_p0 = any(p == 0 for p in prefix_lens)
+    need_prefixed = bool(has_p0 and not base_has_bos and enc.prefix_token_id is not None)
+    unprefixed_starts = [p for p in prefix_lens if 1 <= p < base_len]
+    if has_p0 and base_has_bos and base_len > 1:
+        unprefixed_starts.append(1)
+    need_unprefixed = bool(unprefixed_starts)
+    need_unprefixed_echo = need_unprefixed and reuse_idx is None
+
+    tasks: List[Any] = [
+        _echo_pair(
+            session, url, model_name, ctx, cont, semaphore,
+            temperature=temperature, retries=retries,
+        )
+        for ctx, cont in pairs
+    ]
+    unprefixed_task_idx: Optional[int] = None
+    prefixed_task_idx: Optional[int] = None
+    if need_unprefixed_echo:
+        unprefixed_task_idx = len(tasks)
+        tasks.append(
+            post_one_choice(
+                session,
+                url,
+                echo_payload(model_name, base_ctx_ids, temperature),
+                semaphore,
+                retries=retries,
+            )
+        )
+    if need_prefixed:
+        assert enc.prefix_token_id is not None
+        prefixed_task_idx = len(tasks)
+        tasks.append(
+            post_one_choice(
+                session,
+                url,
+                echo_payload(model_name, [enc.prefix_token_id] + base_ctx_ids, temperature),
+                semaphore,
+                retries=retries,
+            )
+        )
+
+    got = await asyncio.gather(*tasks, return_exceptions=True)
+    errors = [g for g in got if isinstance(g, BaseException)]
+    if errors:
+        if not all(isinstance(e, (ValueError, RequestFailed)) for e in errors):
+            raise next(e for e in errors if not isinstance(e, (ValueError, RequestFailed)))
+        return None, str(errors[0])
+
+    raw_lls = [float(got[i][0]) for i in range(len(pairs))]
+    unprefixed_tail_lps: Optional[List[float]] = None
+    unprefixed_min_p = 0
+    prefixed_ctx_ll: Optional[float] = None
+    try:
+        if need_unprefixed:
+            unprefixed_min_p = min(unprefixed_starts)
+            if reuse_idx is not None:
+                ctx_choice = got[reuse_idx][1]
+            else:
+                assert unprefixed_task_idx is not None
+                ctx_choice = got[unprefixed_task_idx]
+            assert ctx_choice is not None
+            unprefixed_tail_lps = continuation_token_logprobs(
+                ctx_choice, unprefixed_min_p, base_len - unprefixed_min_p
+            )
+        if need_prefixed:
+            assert prefixed_task_idx is not None
+            prefixed_ctx_ll = continuation_logprob_sum(
+                got[prefixed_task_idx], 1, base_len
+            )
+    except ValueError as e:
+        return None, str(e)
+
+    lls: List[float] = []
+    for raw_ll, p in zip(raw_lls, prefix_lens):
+        if p == base_len:
+            lls.append(raw_ll)
+        elif p >= 1:
+            assert unprefixed_tail_lps is not None
+            absorbed = float(sum(unprefixed_tail_lps[p - unprefixed_min_p:]))
+            lls.append(raw_ll - absorbed)
+        elif base_has_bos:
+            absorbed = (
+                float(sum(unprefixed_tail_lps[1 - unprefixed_min_p:]))
+                if unprefixed_tail_lps is not None
+                else 0.0
+            )
+            lls.append(raw_ll - absorbed)
+        elif prefixed_ctx_ll is not None:
+            lls.append(raw_ll - prefixed_ctx_ll)
+        else:
+            lls.append(raw_ll)
+    return lls, None
 
 
 async def score_multiple_choice(
@@ -335,7 +515,15 @@ async def score_multiple_choice(
     (`pred_acc_norm`, matching lm-evaluation-harness acc_norm).
     """
     continuations = [f"{delimiter}{c}" for c in choices]
-    pairs = [enc.pair(context, cont) for cont in continuations]
+    base_ctx_ids = enc.encode(context.rstrip())
+    base_len = len(base_ctx_ids)
+    split_pairs = [
+        enc._split_pair(base_ctx_ids, enc.encode(context + cont))
+        for cont in continuations
+    ]
+    pairs = [(ctx, cont) for ctx, cont, _ in split_pairs]
+    prefix_lens = [p for _, _, p in split_pairs]
+    any_merged = any(p < base_len for p in prefix_lens)
     failed = {
         "loglikelihoods": None,
         "loglikelihoods_norm": None,
@@ -343,34 +531,45 @@ async def score_multiple_choice(
         "pred_acc_norm": None,
         "status": "FAILED",
     }
-    try:
-        lls = await score_next_token_choices(
-            session, url, model_name, pairs, semaphore,
-            temperature=temperature, retries=retries,
-        )
-    except RequestFailed as e:
-        return {**failed, "request": NEXT_TOKEN, "error": str(e)}
-
+    lls: Optional[List[float]] = None
     request_kind = NEXT_TOKEN
+    if not any_merged:
+        try:
+            lls = await score_next_token_choices(
+                session, url, model_name, pairs, semaphore,
+                temperature=temperature, retries=retries,
+            )
+        except RequestFailed as e:
+            return {**failed, "request": NEXT_TOKEN, "error": str(e)}
+
     if lls is None:
         request_kind = ECHO
         echo_sem = echo_semaphore if echo_semaphore is not None else semaphore
-        got = await asyncio.gather(
-            *[
-                score_continuation_echo(
-                    session, url, model_name, ctx, cont, echo_sem,
-                    temperature=temperature, retries=retries,
-                )
-                for ctx, cont in pairs
-            ],
-            return_exceptions=True,
-        )
-        errors = [g for g in got if isinstance(g, BaseException)]
-        if errors:
-            if not all(isinstance(e, (ValueError, RequestFailed)) for e in errors):
-                raise next(e for e in errors if not isinstance(e, (ValueError, RequestFailed)))
-            return {**failed, "request": ECHO, "error": str(errors[0])}
-        lls = [float(g) for g in got]
+        if not any_merged:
+            got = await asyncio.gather(
+                *[
+                    score_continuation_echo(
+                        session, url, model_name, ctx, cont, echo_sem,
+                        temperature=temperature, retries=retries,
+                    )
+                    for ctx, cont in pairs
+                ],
+                return_exceptions=True,
+            )
+            errors = [g for g in got if isinstance(g, BaseException)]
+            if errors:
+                if not all(isinstance(e, (ValueError, RequestFailed)) for e in errors):
+                    raise next(e for e in errors if not isinstance(e, (ValueError, RequestFailed)))
+                return {**failed, "request": ECHO, "error": str(errors[0])}
+            lls = [float(g) for g in got]
+        else:
+            merged_lls, merged_err = await _score_merged_multiple_choice_echo(
+                session, url, model_name, enc, base_ctx_ids, pairs, prefix_lens,
+                echo_sem, temperature=temperature, retries=retries,
+            )
+            if merged_lls is None:
+                return {**failed, "request": ECHO, "error": merged_err}
+            lls = merged_lls
 
     # lm-evaluation-harness acc_norm divides each choice log-likelihood by len(choice_str).
     lls_norm = [ll / max(1, len(c)) for ll, c in zip(lls, choices)]

@@ -186,6 +186,9 @@ is `failed` and `accuracy` is `null` with `accuracy_withheld_reason`, never 0.
 | --- | --- |
 | `GBENCH_OMNIDOCBENCH_IMAGE` | evaluator image tag (default `gbench-omnidocbench:193627ae`, the image built LOCALLY from `docker/omnidocbench.Dockerfile` above; gBench never pulls from a registry) |
 | `GBENCH_OMNIDOCBENCH_TEMPERATURE` | per-suite sampling temperature override (a non-zero value makes the run non-comparable) |
+| `GBENCH_OMNIDOCBENCH_WORKERS` | override the evaluator container worker count (positive integer; defaults to `min(13, cpu_count)` to match OmniDocBench's 40-thread budget) |
+| `GBENCH_OMNIDOCBENCH_TIMEOUT_S` | evaluator container timeout in seconds before `docker rm -f` reaps it (default `3600`; set `0` to disable) |
+| `GBENCH_OMNIDOCBENCH_MEMORY` | optional Docker `--memory` limit passed to the evaluator container (for example `32g`) |
 
 ## Notes / caveats
 

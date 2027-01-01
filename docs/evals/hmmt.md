@@ -12,10 +12,13 @@ protocol, including its own grader.
 | | |
 | --- | --- |
 | dataset | `MathArena/hmmt_feb_2026`, split `train` |
-| revision | `02fba4f74d8e68e73e66a02d540fd979c05c274c` (pinned in `matharena_common.py`) |
+| revision | `589a53fe152febc0f4f99f3e561007bf8da8e664` (pinned in `matharena_common.py`) |
 | N | 33 |
 | category | the row's `problem_type` labels joined with `/` (for example `Algebra/Number Theory`) |
 | license | CC BY-NC-SA 4.0 |
+
+MathArena rewrote problem 25 in this revision (October 19, 2026). Before that, it needed a figure
+that the dataset does not have. gBench up to v0.8.0 used the earlier text.
 
 ## Protocol
 

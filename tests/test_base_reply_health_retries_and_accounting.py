@@ -69,6 +69,24 @@ def _samples(n):
     return [([{"role": "user", "content": f"q{i}"}], "A", {}) for i in range(n)]
 
 
+def test_requests_start_in_the_order_of_the_samples():
+    """Prompts with the same long beginning follow each other in a suite's samples. Sent in that
+    order, they find it in the server's prefix cache."""
+    asked = []
+
+    def answer(question, _request):
+        asked.append(question)
+        return _reply("A")
+
+    # A run counts each prompt's tokens in a thread, and a slow count lets others pass.
+    async def count_at_once(messages, max_tokens, *_args, **_kwargs):
+        return base.clamp_to_context(messages, max_tokens)
+
+    with mock.patch.object(base, "clamp_to_context_async", count_at_once):
+        _run(answer, _samples(50), eval_fn=lambda *_a: True)
+    assert asked == [f"q{i}" for i in range(50)]
+
+
 # --------------------------------------------------------------------------- #
 # reply health
 # --------------------------------------------------------------------------- #

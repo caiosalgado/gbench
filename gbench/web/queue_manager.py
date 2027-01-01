@@ -851,9 +851,10 @@ class QueueManager:
         )
         self._subscribers.setdefault(job_id, []).append(q)
         try:
+            # A job that finishes during replay will have queued its tail and EOF.
+            job = self.db.get_job(job_id)
             for line in self.get_logs(job_id):
                 yield line
-            job = self.db.get_job(job_id)
             if job is not None and job["status"] not in ("queued", "running"):
                 return
             while True:
@@ -891,6 +892,8 @@ class QueueManager:
             buf = self._logs.get(job_id)
             base = self._log_base_seq.get(job_id, 0)
             snapshot = list(buf) if buf is not None else []
+            # Check completion before yielding, as in subscribe_logs.
+            job = self.db.get_job(job_id)
             emitted_seq = -1
             for idx, line in enumerate(snapshot):
                 seq = base + idx
@@ -898,7 +901,6 @@ class QueueManager:
                     emitted_seq = seq
                     yield LogEvent(cursor=str(seq), line=line)
 
-            job = self.db.get_job(job_id)
             if job is not None and job["status"] not in ("queued", "running"):
                 return
             while True:

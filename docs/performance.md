@@ -152,3 +152,5 @@ CV (%) = (Standard Deviation / Mean) * 100
 - CV above twice `--max-cv-percent`: invalid (poor repeatability).
 
 Serving judges the CV of requests/s. With a real dataset (`--campaign chat-like`, `--dataset custom` or `hf`) each iteration replays different prompts, so requests/s moves with their reply lengths; output tokens/s is judged instead (`repeatability_metric` in the result), and the summary's Input column names the dataset.
+
+Multimodal serving counts every measured request, even when an entire iteration fails or returns empty replies. The failure rate divides errors by all offered requests. Empty replies count separately. Latency percentiles use successful requests only. Only iterations with at least one successful request contribute to `iterations_ok`, throughput and its CV. With one such iteration, repeatability is unassessed. With none, the run fails.

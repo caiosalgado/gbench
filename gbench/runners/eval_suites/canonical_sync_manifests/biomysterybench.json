@@ -1,7 +1,7 @@
 {
-  "synced": "2026-12-17.2",
+  "synced": "2026-12-31",
   "dataset": "Anthropic/BioMysteryBench-full",
   "upstream": "Anthropic BioMysteryBench (Anthropic/BioMysteryBench-full)",
   "revision": "b5a889c4757214ec9a6ade876b734f920a7799db (90 problems, gated auto; auto-gated 5-problem preview Anthropic/BioMysteryBench-preview@51c9024021b8989a0cb06ae623b02f90d14c2da3 via GBENCH_BIOMYSTERYBENCH_ALLOW_PREVIEW=1, leaderboard_comparable=False)",
-  "method": "registered in NAMED_ONLY_SUITES (runs via --evals biomysterybench, omitted from --evals all); loads problems.parquet/problems.csv directly via hf_hub_download (or local dir) with boolean human_solvable coercion and safe extraction of per-problem data/<id>.zip (full) or <id>/ entries from data.zip (preview) into /workspace; ToolLoopProtocol exposing run_bash inside ephemeral --network none containers of gbench-biomysterybench:b5a889c4; graded 0/1 against verbatim answer_rubric + anti-cheat audit via base.judge_generate_cascade"
+  "method": "registered in NAMED_ONLY_SUITES (runs via --evals biomysterybench, omitted from --evals all); loads problems.parquet/problems.csv directly via hf_hub_download (or local dir) with boolean human_solvable coercion and safe extraction of per-problem data/<id>.zip (full) or <id>/ entries from data.zip (preview) into /workspace; ToolLoopProtocol exposing run_bash inside ephemeral --network none containers of gbench-biomysterybench:b5a889c4; graded 0/1 against verbatim answer_rubric + anti-cheat audit via base.judge_generate_cascade; a judge reply that does not answer both criteria is JUDGE_FAILED and left out of the score"
 }

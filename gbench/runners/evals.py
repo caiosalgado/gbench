@@ -1193,7 +1193,8 @@ class EvalsBenchmarkRunner:
                 "scaffold_id": provenance["scaffold_id"], "subject_id": provenance["subject_id"],
                 "canonical_sync": digest(canonical_sync_for(eval_name)),
                 **{f"run_shape.{k}": digest(v) for k, v in ctx["shape"].items()},
-            }, info={"gbench": provenance.get("gbench")})
+            }, info={"gbench": provenance.get("gbench")},
+                rescore_only=bool(getattr(self.config, "rescore_only", False)))
         except OSError as e:
             logger.warning("--resume-samples: %s runs without a journal (%s)", eval_name, e)
             return None
@@ -1238,10 +1239,13 @@ class EvalsBenchmarkRunner:
         # The results so far, for a caller whose run a signal cut short (the CLI's summary).
         self.partial_results = results
 
+        rescore_only = bool(getattr(self.config, "rescore_only", False))
         remote = getattr(self.config, "remote_endpoint", None)
         local = getattr(self.config, "local_endpoint", None)
         serving_runner = None
-        if remote:
+        if rescore_only:
+            base_url = "rescore-only://offline"
+        elif remote:
             base_url = normalize_endpoint(remote)
         elif local:
             base_url = normalize_endpoint(local)
@@ -1278,35 +1282,49 @@ class EvalsBenchmarkRunner:
             # per image is not budgeted as gemma-4's 1120 maximum. Reset per run like the
             # window: the previous model of a sweep must not budget this one.
             base_mod._RUN_KNOBS.update(_image_soft_tokens_knobs(model))
-            try:
-                target_model_id = _resolve_remote_model_id(base_url, query)
-            except ServedModelError as e:
-                msg = f"the endpoint does not serve the model under test: {e}"
-                logger.error(msg)
-                return [self._failed_record(name, model, format, msg) for name in evals_to_run]
-            served_how = (_SERVED_MODEL.get(base_url) or {}).get("how")
-            logger.info(f"Using server model ID for evals: '{target_model_id}'"
-                        + (f" ({served_how})" if served_how else ""))
-            window, mot = _context_window(base_url, self.config), getattr(
-                self.config, "eval_max_output_tokens", None)
-            window_source = ("--max-model-len" if window and not _server_max_model_len(base_url)
-                             else None)
-            if window_source:
-                logger.info("No context window was read from the endpoint's /v1/models; requests "
-                            f"are sized by --max-model-len ({window:,} tokens).")
-            if window and mot and mot > window // 2:
-                logger.warning(
-                    "%s is %s tokens, so a request can use at most "
-                    "%s tokens minus its prompt for the answer; --max-output-tokens %s will be "
-                    "clamped per request (each trace records max_tokens_sent). %s to avoid it.",
-                    window_source or "The server's context window", f"{window:,}", f"{window:,}",
-                    mot, "If the endpoint serves a larger window, pass that" if window_source else
-                    "Serve a larger window (--max-model-len, or the server's own setting)")
+            if rescore_only:
+                target_model_id = getattr(self.config, "served_model_id", None) or model.name
+                served_how = "rescore-only (offline journal replay)"
+                explicit_window = getattr(self.config, "max_model_len_explicit", None)
+                window = (explicit_window if isinstance(explicit_window, int)
+                          and not isinstance(explicit_window, bool) and explicit_window > 0
+                          else None)
+                window_source = "--max-model-len" if window else None
+                # Populate _SERVER_MAX_LEN so _server_max_model_len(base_url) never probes
+                # rescore-only://offline over HTTP when preparing the suite.
+                _SERVER_MAX_LEN[base_url] = window
+                logger.info("Rescore-only mode: replaying saved journal replies for '%s' (no endpoint)",
+                            target_model_id)
+            else:
+                try:
+                    target_model_id = _resolve_remote_model_id(base_url, query)
+                except ServedModelError as e:
+                    msg = f"the endpoint does not serve the model under test: {e}"
+                    logger.error(msg)
+                    return [self._failed_record(name, model, format, msg) for name in evals_to_run]
+                served_how = (_SERVED_MODEL.get(base_url) or {}).get("how")
+                logger.info(f"Using server model ID for evals: '{target_model_id}'"
+                            + (f" ({served_how})" if served_how else ""))
+                window, mot = _context_window(base_url, self.config), getattr(
+                    self.config, "eval_max_output_tokens", None)
+                window_source = ("--max-model-len" if window and not _server_max_model_len(base_url)
+                                 else None)
+                if window_source:
+                    logger.info("No context window was read from the endpoint's /v1/models; requests "
+                                f"are sized by --max-model-len ({window:,} tokens).")
+                if window and mot and mot > window // 2:
+                    logger.warning(
+                        "%s is %s tokens, so a request can use at most "
+                        "%s tokens minus its prompt for the answer; --max-output-tokens %s will be "
+                        "clamped per request (each trace records max_tokens_sent). %s to avoid it.",
+                        window_source or "The server's context window", f"{window:,}", f"{window:,}",
+                        mot, "If the endpoint serves a larger window, pass that" if window_source else
+                        "Serve a larger window (--max-model-len, or the server's own setting)")
             provenance = self._provenance(model, format)
             lm = self.config.log_manager
             skip_existing = bool(getattr(self.config, "skip_existing", False))
-            resume_samples = (bool(getattr(self.config, "resume_samples", False))
-                              and not smoke_mode())
+            resume_samples = (rescore_only or bool(getattr(self.config, "resume_samples", False))) \
+                and not smoke_mode()
 
             for eval_name in evals_to_run:
                 try:
@@ -1342,6 +1360,15 @@ class EvalsBenchmarkRunner:
                     from .eval_suites.swebench_common import relay_count
                     relay_mark = relay_count()
                     try:
+                        if rescore_only and (journal is None or not journal._saved):
+                            if journal is not None:
+                                journal.close()
+                            raise RuntimeError(
+                                f"--rescore-only: no saved reply journal found for {eval_name} "
+                                f"({model.name}); pass --results-dir or GBENCH_REUSE_ROOT "
+                                "pointing to a directory containing a saved .journal_eval_*.jsonl "
+                                "file"
+                            )
                         res = self._run_single_eval(
                             eval_name=eval_name,
                             model_name=target_model_id,

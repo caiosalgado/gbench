@@ -263,9 +263,9 @@ def test_matharena_dockerfile_pins_the_antlr_runtime_and_is_documented():
 def test_hmmt_and_aime_pin_the_current_matharena_sets():
     from gbench.runners.eval_suites import aime as A, hmmt as H
     assert (H._DATASET, H._REVISION) == ("MathArena/hmmt_feb_2026",
-                                         "02fba4f74d8e68e73e66a02d540fd979c05c274c")
+                                         "589a53fe152febc0f4f99f3e561007bf8da8e664")
     assert (A._DATASET, A._REVISION) == ("MathArena/aime_2026",
-                                         "d2de22f3c656b4f56cf8981212186377d1e23bc3")
+                                         "d61f486805306e6e6b5913504c07763a99e1b112")
 
 
 @pytest.mark.skipif(shutil.which("docker") is None or subprocess.run(
